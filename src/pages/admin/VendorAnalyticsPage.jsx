@@ -418,13 +418,18 @@ export default function VendorAnalyticsPage() {
   // bucketing actually runs (the other two stay cheap no-ops). ──────────
   const interviewsByDate = useMemo(() => {
     const m = new Map();
+    // Only Week/Month's charts actually read this — Day uses `totals`
+    // directly and Overall builds its own year/quarter/month grouping
+    // below, so skip this pass entirely for those (a real, if small, saving
+    // when `filtered` is Overall's full multi-thousand-row history).
+    if (period !== "week" && period !== "month") return m;
     filtered.forEach(iv => {
       if (!iv.scheduledDate) return;
       if (!m.has(iv.scheduledDate)) m.set(iv.scheduledDate, []);
       m.get(iv.scheduledDate).push(iv);
     });
     return m;
-  }, [filtered]);
+  }, [period, filtered]);
   const bucketLabel = (list, fallbackLabel) => {
     const t = aggregateTotals(list);
     return { label: fallbackLabel, completed: t.completed, cancelled: t.cancelled, rescheduled: t.rescheduled, noShow: t.noShow };
