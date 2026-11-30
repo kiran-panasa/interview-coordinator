@@ -447,12 +447,6 @@ export default function VendorDashboardPage() {
 
       <div className="flex-1 min-w-0 md:ml-60 pt-14 md:pt-0">
         <div className="px-4 sm:px-6 md:px-8 py-6 md:py-8">
-          {isAdminBrowsing && (
-            <div className="flex items-center gap-2 bg-brand-50 border border-brand-100 text-brand-700 text-xs font-semibold rounded-xl px-3.5 py-2.5 mb-5">
-              <Building2 className="w-3.5 h-3.5 flex-shrink-0" />
-              Viewing {vendor?.name || "this vendor"}'s dashboard as an admin — read-only, this isn't your own vendor account.
-            </div>
-          )}
           {loading ? (
             <div className="flex items-center justify-center py-20">
               <Loader2 className="w-6 h-6 text-orange-500 animate-spin" />
