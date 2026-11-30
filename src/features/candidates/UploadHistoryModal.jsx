@@ -1,0 +1,201 @@
+import { useState, useEffect, useMemo } from "react";
+import { ChevronDown, ChevronRight, Loader2, CalendarDays } from "lucide-react";
+import Modal from "../../components/Modal";
+import { getCandidates, getInterviewsForTemplates } from "../../api/firestore";
+import { candidateHasProgram, getCandidateProgramIds } from "../../utils/candidatePrograms";
+import { computeLatestStatusByPair, statusesFromBulkPairMap } from "../../utils/candidateTemplateStatus";
+import { STYLES as STATUS_STYLES, LABELS as STATUS_LABELS } from "../../components/Badge";
+import { formatDate } from "../../utils/dates";
+
+// Local calendar date (not toISOString, which is UTC and can shift a
+// late-evening IST add back to the previous day) — same reasoning as every
+// other date-bucketing helper in this app. createdAt is a full timestamp
+// (new Date().toISOString() at creation, see createCandidate in
+// api/candidates.ts), so "which day was this candidate added" means the
+// LOCAL calendar date of that moment, not a slice of the raw string.
+function localDateKey(isoTimestamp) {
+  const d = new Date(isoTimestamp);
+  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, "0"), day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+// There's no separate "import batch" concept anywhere in this app — a
+// bulk CSV upload and a one-by-one Add Candidate both just stamp
+// createdAt. Grouping by its calendar date is the closest real proxy for
+// "upload batch" without inventing new data: a CSV import's rows all land
+// within the same minute or two, so they always fall on one date; a
+// handful of one-off adds across the same day intentionally show up
+// together too — which is what "on this date, this many got added" means.
+function groupByUploadDate(candidates) {
+  const byDate = new Map();
+  candidates.forEach(c => {
+    if (!c.createdAt) return;
+    const key = localDateKey(c.createdAt);
+    if (!byDate.has(key)) byDate.set(key, []);
+    byDate.get(key).push(c);
+  });
+  return [...byDate.entries()]
+    .sort(([a], [b]) => b.localeCompare(a)) // newest date first
+    .map(([date, list]) => ({ date, candidates: list }));
+}
+
+export default function UploadHistoryModal({ open, onClose, activeProgram, templatesById }) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [groups, setGroups] = useState([]);
+  const [expanded, setExpanded] = useState(null); // one date key at a time
+  const [statusByDate, setStatusByDate] = useState({}); // date -> Map(candidateId -> statuses[])
+  const [statusLoadingDate, setStatusLoadingDate] = useState(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    setExpanded(null);
+    setStatusByDate({});
+    getCandidates()
+      .then(all => {
+        if (cancelled) return;
+        // Same Program-tab scoping rule as the main Candidates table
+        // (CandidatesPage.jsx's own `filtered`) — "unassigned" means no
+        // program at all, a specific program id means that exact match,
+        // "all" means everyone.
+        const scoped = all.filter(c => {
+          if (c.archived === true) return false;
+          if (activeProgram === "unassigned") return getCandidateProgramIds(c).length === 0;
+          if (activeProgram !== "all") return candidateHasProgram(c, activeProgram);
+          return true;
+        });
+        setGroups(groupByUploadDate(scoped));
+      })
+      .catch(e => { if (!cancelled) setError(e.message || "Couldn't load upload history."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [open, activeProgram]);
+
+  // Fetched lazily, once per date, the moment it's actually expanded — a
+  // bulk sweep (computeLatestStatusByPair/statusesFromBulkPairMap, same
+  // approach the main Candidates table uses for its own bulk views) across
+  // just that date's own assigned templates, never one Firestore read per
+  // candidate.
+  const toggleExpand = async (dateKey, candidates) => {
+    if (expanded === dateKey) { setExpanded(null); return; }
+    setExpanded(dateKey);
+    if (statusByDate[dateKey]) return;
+    setStatusLoadingDate(dateKey);
+    try {
+      const templateIds = [...new Set(candidates.flatMap(c => c.templateIds || []))];
+      const interviews = templateIds.length ? await getInterviewsForTemplates(templateIds) : [];
+      const pairMap = computeLatestStatusByPair(interviews);
+      const m = new Map(candidates.map(c => [c.id, statusesFromBulkPairMap(c, templatesById, pairMap)]));
+      setStatusByDate(prev => ({ ...prev, [dateKey]: m }));
+    } catch {
+      setStatusByDate(prev => ({ ...prev, [dateKey]: new Map() }));
+    }
+    setStatusLoadingDate(null);
+  };
+
+  // A quick per-date breakdown — how many of that day's candidates currently
+  // sit in each status, counting a candidate once per DISTINCT status they
+  // have across their assigned templates (same "seen" pattern the main
+  // Status filter's own counts use) — never computed until that date's
+  // statuses have actually loaded.
+  const breakdownFor = (dateKey) => {
+    const m = statusByDate[dateKey];
+    if (!m) return null;
+    const counts = {};
+    m.forEach(statuses => {
+      const seen = new Set(statuses.map(s => s.status));
+      seen.forEach(s => { counts[s] = (counts[s] || 0) + 1; });
+    });
+    return counts;
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="Upload History" wide>
+      {loading ? (
+        <div className="flex items-center justify-center py-14">
+          <Loader2 className="w-5 h-5 text-brand-500 animate-spin" />
+        </div>
+      ) : error ? (
+        <p className="text-sm text-rose-600 text-center py-8">{error}</p>
+      ) : groups.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 py-14">
+          <CalendarDays className="w-8 h-8 text-gray-200" />
+          <p className="text-sm text-gray-400">No candidates found for this tab yet.</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {groups.map(({ date, candidates }) => {
+            const isOpen = expanded === date;
+            const breakdown = breakdownFor(date);
+            return (
+              <div key={date} className="border border-gray-100 rounded-2xl overflow-hidden">
+                <button
+                  onClick={() => toggleExpand(date, candidates)}
+                  className="w-full flex items-center gap-3 px-4 py-3 bg-white hover:bg-gray-50 transition-colors text-left"
+                >
+                  {isOpen ? <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" /> : <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />}
+                  <CalendarDays className="w-4 h-4 text-brand-400 flex-shrink-0" />
+                  <span className="font-semibold text-gray-800 text-sm">{formatDate(date)}</span>
+                  <span className="text-xs text-gray-400">
+                    {candidates.length} candidate{candidates.length === 1 ? "" : "s"} added
+                  </span>
+                  {/* Compact status bar — only renders once this date's
+                     statuses have actually been fetched (first expand), so
+                     collapsing and reopening it again is instant. */}
+                  {breakdown && (
+                    <span className="flex flex-wrap items-center gap-1.5 ml-auto">
+                      {Object.entries(breakdown).map(([status, count]) => (
+                        <span key={status}
+                          className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${STATUS_STYLES[status] || "bg-gray-50 text-gray-500 ring-gray-200"}`}>
+                          {STATUS_LABELS[status] || status} · {count}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </button>
+                {isOpen && (
+                  <div className="border-t border-gray-100 bg-gray-50/60 px-4 py-3">
+                    {statusLoadingDate === date ? (
+                      <div className="flex items-center justify-center py-6">
+                        <Loader2 className="w-4 h-4 text-brand-400 animate-spin" />
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-80 overflow-y-auto">
+                        {candidates.map(c => {
+                          const statuses = statusByDate[date]?.get(c.id) || [];
+                          return (
+                            <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-white rounded-xl px-3 py-2 border border-gray-100">
+                              <div className="min-w-[160px]">
+                                <p className="text-sm font-semibold text-gray-800 truncate">{c.name}</p>
+                                <p className="text-[11px] text-gray-400 truncate">{c.email || c.uid || "—"}</p>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {statuses.length === 0 ? (
+                                  <span className="text-[11px] text-gray-300">No templates assigned</span>
+                                ) : statuses.map(s => (
+                                  <span key={s.templateId}
+                                    className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${STATUS_STYLES[s.status] || "bg-gray-50 text-gray-500 ring-gray-200"}`}
+                                    title={s.templateName}>
+                                    {s.templateName}: {STATUS_LABELS[s.status] || s.status}
+                                    {s.blocked && <span className="text-rose-600">· Blocked</span>}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Modal>
+  );
+}
