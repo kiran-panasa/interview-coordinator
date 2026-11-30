@@ -239,6 +239,30 @@ export default function VendorAnalyticsPage() {
     ? { from: dateFilterFrom, to: dateFilterTo || dateFilterFrom }
     : periodRange;
 
+  // The REAL window the KPI cards/table/graph/date-banner should all be
+  // scoped to and labeled with — identical to `range` for Day/Week/Month
+  // (which already IS a sensible, narrow window), but for Overall this is
+  // NEVER the wide 2000-2099 fetch sentinel `range` holds. `range` stays
+  // wide there on purpose (fetched once, so switching Yearly/Quarterly/
+  // Monthly or the Year dropdown is instant client-side re-bucketing, not a
+  // fresh network round-trip) — `displayRange` is the actual granularity-
+  // scoped window (one calendar year, or the last 6 quarters/months ending
+  // today) everything downstream narrows to.
+  const displayRange = useMemo(() => {
+    if (period !== "overall") return range;
+    if (overallGranularity === "year") return { from: `${overallYear}-01-01`, to: `${overallYear}-12-31` };
+    const today = new Date();
+    if (overallGranularity === "quarter") {
+      const curQuarterIndex = today.getFullYear() * 4 + Math.floor(today.getMonth() / 3);
+      const startIdx = curQuarterIndex - 5; // last 6 quarters, this one included
+      const startYear = Math.floor(startIdx / 4), startQ = startIdx % 4;
+      return { from: iso(new Date(startYear, startQ * 3, 1)), to: todayIso() };
+    }
+    // month — last 6 months, this one included
+    return { from: iso(new Date(today.getFullYear(), today.getMonth() - 5, 1)), to: todayIso() };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [period, range, overallGranularity, overallYear]);
+
   // `interviewsLoading` is true from the instant the period/quick-pick
   // changes until the NEW range's data actually lands — `interviews` itself
   // deliberately keeps showing the previous range's rows that whole time
@@ -281,6 +305,19 @@ export default function VendorAnalyticsPage() {
 
   const filtered = useMemo(() => interviews.filter(passesCommonFilters),
     [interviews, programIds, templateIds, vendorIds, templateProgramById]); // eslint-disable-line
+
+  // Same `filtered` (vendor/program/template already applied), narrowed
+  // further to `displayRange` ONLY for Overall — Day/Week/Month's own
+  // `filtered` is already exactly that scope via the real fetch, so this is
+  // a no-op for them. Every KPI card, the vendor/panelist table, and Slots
+  // Received/Unutilized all read from this (not the wider `filtered`) so
+  // picking Quarterly vs Monthly vs a specific Year changes every number on
+  // the page together, not just the chart.
+  const statsFiltered = useMemo(() => {
+    if (period !== "overall") return filtered;
+    return filtered.filter(iv => iv.scheduledDate && iv.scheduledDate >= displayRange.from && iv.scheduledDate <= displayRange.to);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [period, filtered, displayRange]);
 
   // Active interviewers, optionally narrowed to the selected vendors — the
   // denominator for "Total Panelists" and each vendor row's own count.
@@ -363,7 +400,7 @@ export default function VendorAnalyticsPage() {
     const vendorOfInterviewer = new Map(slotInterviewers.map(u => [u.id, u.vendorId || NO_VENDOR_ID]));
     const rawInRange = slotInterviewers.flatMap(u =>
       (ivrSlots[u.id] || [])
-        .filter(s => s.date >= range.from && s.date <= range.to)
+        .filter(s => s.date >= displayRange.from && s.date <= displayRange.to)
         .map(s => ({ ...s, interviewerId: u.id }))
     );
     const collapsed = collapseSlotsByDurationGrouped(rawInRange, effectiveSlotDuration, busyWindowsByInterviewer);
@@ -377,7 +414,7 @@ export default function VendorAnalyticsPage() {
       if (!s.isBooked) bucket.unutilized++;
     });
     return m;
-  }, [slotInterviewers, ivrSlots, busyWindowsByInterviewer, range.from, range.to, effectiveSlotDuration]);
+  }, [slotInterviewers, ivrSlots, busyWindowsByInterviewer, displayRange.from, displayRange.to, effectiveSlotDuration]);
   const totalSlotsReceived = useMemo(
     () => [...slotCountsByVendor.values()].reduce((a, b) => a + b.received, 0),
     [slotCountsByVendor]
@@ -396,21 +433,7 @@ export default function VendorAnalyticsPage() {
     list.forEach(iv => bumpCounts(acc, iv));
     return withRates(acc);
   };
-  const totals = useMemo(() => aggregateTotals(filtered), [filtered]);
-
-  // "Overall" actually fetches a wide sentinel range (2000-2099) so nothing
-  // real ever falls outside it — but showing that literal range back to the
-  // admin reads as a made-up/placeholder date span, not "all our data."
-  // This is display-only: the real earliest scheduledDate actually on
-  // record (so it reflects whenever interview data genuinely started being
-  // entered) through today, growing by a day every day it's looked at — it
-  // never changes what's actually counted or charted, only the label.
-  const overallDisplayRange = useMemo(() => {
-    if (period !== "overall") return null;
-    const dates = filtered.map(iv => iv.scheduledDate).filter(Boolean);
-    const earliest = dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : todayIso();
-    return { from: earliest, to: todayIso() };
-  }, [period, filtered]);
+  const totals = useMemo(() => aggregateTotals(statsFiltered), [statsFiltered]);
 
   // ── Trend chart data — reuses the exact same `filtered` list and the
   // exact same bumpCounts/withRates math as the KPI cards/table above, just
@@ -485,7 +508,7 @@ export default function VendorAnalyticsPage() {
       const keyOf = (d) => `${d.getFullYear()}-${d.getMonth()}`;
       const labelOf = (d) => d.toLocaleDateString("en-GB", { month: "short" });
       const buckets = new Map(months.map(d => [keyOf(d), []]));
-      filtered.forEach(iv => {
+      statsFiltered.forEach(iv => {
         if (!iv.scheduledDate) return;
         const d = parseLocalIso(iv.scheduledDate);
         const key = keyOf(d);
@@ -509,7 +532,7 @@ export default function VendorAnalyticsPage() {
         return `${QUARTER_MONTH_NAMES[startMonth]}–${QUARTER_MONTH_NAMES[startMonth + 2]} ${q.year}`;
       };
       const buckets = new Map(quarters.map(q => [keyOf(q), []]));
-      filtered.forEach(iv => {
+      statsFiltered.forEach(iv => {
         if (!iv.scheduledDate) return;
         const d = parseLocalIso(iv.scheduledDate);
         const key = `${d.getFullYear()}-${Math.floor(d.getMonth() / 3) + 1}`;
@@ -525,7 +548,7 @@ export default function VendorAnalyticsPage() {
     const keyOf = (d) => `${d.getFullYear()}-${d.getMonth()}`;
     const labelOf = (d) => d.toLocaleDateString("en-GB", { month: "short", year: "2-digit" });
     const buckets = new Map(months.map(d => [keyOf(d), []]));
-    filtered.forEach(iv => {
+    statsFiltered.forEach(iv => {
       if (!iv.scheduledDate) return;
       const d = parseLocalIso(iv.scheduledDate);
       const key = keyOf(d);
@@ -533,7 +556,7 @@ export default function VendorAnalyticsPage() {
     });
     return months.map(d => bucketLabel(buckets.get(keyOf(d)), labelOf(d)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, overallGranularity, overallYear, filtered]);
+  }, [period, overallGranularity, overallYear, statsFiltered]);
 
   // Dropdown options for Yearly — every year that actually has data, plus
   // the current year always included (so the dropdown is never empty
@@ -550,8 +573,8 @@ export default function VendorAnalyticsPage() {
   // — "capacity" (Total Panelists, from the users collection) vs. "who
   // actually got used this period." Company-wide, for the Total row.
   const totalPanelistsScheduled = useMemo(
-    () => new Set(filtered.map(iv => iv.interviewerEmail).filter(Boolean)).size,
-    [filtered]
+    () => new Set(statsFiltered.map(iv => iv.interviewerEmail).filter(Boolean)).size,
+    [statsFiltered]
   );
 
   const groupRows = (list, keyOf, nameOf, extra) => {
@@ -571,7 +594,7 @@ export default function VendorAnalyticsPage() {
   };
 
   const vendorRows = useMemo(() => groupRows(
-    filtered,
+    statsFiltered,
     iv => iv.vendorId || NO_VENDOR_ID,
     (iv, key) => vendorNameOf(key === NO_VENDOR_ID ? null : key),
     (r) => ({
@@ -579,14 +602,14 @@ export default function VendorAnalyticsPage() {
       slotsReceived: slotCountsByVendor.get(r.key)?.received || 0,
       unutilizedSlots: slotCountsByVendor.get(r.key)?.unutilized || 0,
     })
-  ), [filtered, panelistsByVendor, slotCountsByVendor, vendorsById]); // eslint-disable-line
+  ), [statsFiltered, panelistsByVendor, slotCountsByVendor, vendorsById]); // eslint-disable-line
 
   const panelistRows = useMemo(() => groupRows(
-    filtered,
+    statsFiltered,
     iv => iv.interviewerEmail || "(unknown)",
     (iv, key) => iv.interviewerName || usersByEmail.get(key)?.displayName || key,
     (r) => ({ vendorName: vendorNameOf(usersByEmail.get(r.key)?.vendorId) })
-  ), [filtered, usersByEmail, vendorsById]); // eslint-disable-line
+  ), [statsFiltered, usersByEmail, vendorsById]); // eslint-disable-line
 
   const allRows = compareBy === "vendor" ? vendorRows : panelistRows;
 
@@ -748,8 +771,8 @@ export default function VendorAnalyticsPage() {
       {/* Quick-pick sub-row — which specific day/week/month within the
           active tab, each labeled with its own actual date range so there's
           no need to mentally compute "which week is 'next week'". Hidden
-          for "overall" (no concept of an offset) and whenever the manual
-          Date filter overrides the period entirely, same as the tabs above. */}
+          whenever the manual Date filter overrides the period entirely,
+          same as the tabs above. */}
       {!dateFilterFrom && period !== "overall" && (
         <div className="flex flex-wrap items-center gap-1.5 mb-3">
           {(period === "day" ? DAY_QUICK_PICKS : period === "week" ? WEEK_QUICK_PICKS : MONTH_QUICK_PICKS).map(([offset, label]) => {
@@ -775,6 +798,33 @@ export default function VendorAnalyticsPage() {
         </div>
       )}
 
+      {/* Overall's own quick-pick — always visible here (not tucked inside
+          the collapsible Graph card), same spot Day/Week/Month's own
+          quick-picks occupy, since it drives the KPI cards/table/Slots
+          numbers below too, not just the chart (see statsFiltered/
+          displayRange above). The Year dropdown only matters once Yearly
+          is the active granularity. */}
+      {!dateFilterFrom && period === "overall" && (
+        <div className="flex flex-wrap items-center gap-2 mb-3">
+          <div className="flex items-center gap-1 bg-gray-100 p-1.5 rounded-full w-fit">
+            {[["year", "Yearly"], ["quarter", "Quarterly"], ["month", "Monthly"]].map(([id, label]) => (
+              <button key={id} onClick={() => setOverallGranularity(id)}
+                className={`px-4 py-2 text-sm font-semibold rounded-full whitespace-nowrap transition-colors ${
+                  overallGranularity === id ? "bg-white text-brand-600 shadow-card" : "text-gray-500 hover:text-gray-700"
+                }`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {overallGranularity === "year" && (
+            <select value={overallYear} onChange={e => setOverallYear(Number(e.target.value))}
+              className="text-sm font-semibold rounded-full px-4 py-2 border border-gray-200 bg-white text-gray-600 cursor-pointer focus:outline-none focus:ring-1 focus:ring-brand-400">
+              {availableOverallYears.map(y => <option key={y} value={y}>{y}</option>)}
+            </select>
+          )}
+        </div>
+      )}
+
       {/* Active date range — kept clearly visible right under the period
           toggle (rather than buried in the header) since it's what the KPI
           cards and table below are actually scoped to. */}
@@ -785,12 +835,14 @@ export default function VendorAnalyticsPage() {
             : period === "day" ? (DAY_QUICK_PICKS.find(([o]) => o === dayOffset)?.[1] || "Day")
             : period === "week" ? (WEEK_QUICK_PICKS.find(([o]) => o === weekOffset)?.[1] || "Week")
             : period === "month" ? (MONTH_QUICK_PICKS.find(([o]) => o === monthOffset)?.[1] || "Month")
-            : "All Time"}
+            : overallGranularity === "year" ? String(overallYear)
+            : overallGranularity === "quarter" ? "Last 6 Quarters"
+            : "Last 6 Months"}
         </span>
         <span className="text-brand-300">·</span>
         <span className="text-sm font-semibold text-gray-700">
           {(() => {
-            const r = overallDisplayRange || range;
+            const r = displayRange;
             return r.from === r.to ? formatRangeDate(r.from) : `${formatRangeDate(r.from)} – ${formatRangeDate(r.to)}`;
           })()}
         </span>
@@ -855,30 +907,6 @@ export default function VendorAnalyticsPage() {
                     {label}
                   </button>
                 ))}
-              </div>
-            )}
-            {period === "overall" && (
-              <div className="flex items-center gap-2 flex-shrink-0">
-                {/* Picks which single year Yearly shows (broken down by its
-                   own 12 months below) — only shown for that granularity;
-                   Quarterly/Monthly's own windows are always relative to
-                   today, with no year to pick. */}
-                {overallGranularity === "year" && (
-                  <select value={overallYear} onChange={e => setOverallYear(Number(e.target.value))}
-                    className="text-xs font-semibold rounded-full px-3 py-1.5 border border-gray-200 bg-white text-gray-600 cursor-pointer focus:outline-none focus:ring-1 focus:ring-brand-400">
-                    {availableOverallYears.map(y => <option key={y} value={y}>{y}</option>)}
-                  </select>
-                )}
-                <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-full w-fit">
-                  {[["year", "Yearly"], ["quarter", "Quarterly"], ["month", "Monthly"]].map(([id, label]) => (
-                    <button key={id} onClick={() => setOverallGranularity(id)}
-                      className={`px-3 py-1.5 text-xs font-semibold rounded-full whitespace-nowrap transition-colors ${
-                        overallGranularity === id ? "bg-white text-brand-600 shadow-card" : "text-gray-500 hover:text-gray-700"
-                      }`}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
               </div>
             )}
           </div>
