@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "../../firebase";
 import { useAuth } from "../../AuthContext";
@@ -123,7 +124,19 @@ export default function VendorDashboardPage() {
   // distinct from the Panelists/Stats date-range filter above.
   const [leaderboardPeriod, setLeaderboardPeriod] = useState("week");
 
-  const vendorId = userProfile?.vendorContactFor;
+  // Normal path (a vendor contact's own account, real vendor role or an
+  // admin/interviewer also designated one) always uses their OWN
+  // vendorContactFor — never something a URL could override, which is what
+  // keeps "another vendor's data could leak in" impossible to begin with
+  // (see the comment above). The one exception: an admin BROWSING another
+  // vendor's dashboard on demand (Admin → Vendor Dashboards, opens this
+  // same page in a new tab at /admin/vendor-view/:vendorId) — gated to
+  // role === "admin" specifically so this param is inert for every other
+  // viewer, vendorContactFor admins included, who should still only ever
+  // see their own.
+  const { vendorId: vendorIdParam } = useParams();
+  const isAdminBrowsing = userProfile?.role === "admin" && !!vendorIdParam;
+  const vendorId = isAdminBrowsing ? vendorIdParam : userProfile?.vendorContactFor;
   const [refreshing, setRefreshing] = useState(false);
 
   // Everything here is a one-time fetch into plain state, not a live
@@ -412,15 +425,34 @@ export default function VendorDashboardPage() {
               <p className="text-[11px] text-gray-400 truncate">{currentUser?.email}</p>
             </div>
           </div>
-          <button onClick={() => signOut(auth)}
-            className="flex items-center gap-2 w-full px-2.5 py-2 text-xs font-semibold text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
-            <LogOut className="w-3.5 h-3.5" /> Sign out
-          </button>
+          {/* An admin browsing this vendor from Admin -> Vendor Dashboards
+             (opened in a new tab) is still signed in as themselves — real
+             Sign Out here would end that same Firebase session in every
+             other tab too, including their own admin one. Close the tab
+             instead; a real vendor-contact viewer (this is genuinely their
+             own account) keeps the real sign-out. */}
+          {isAdminBrowsing ? (
+            <button onClick={() => window.close()}
+              className="flex items-center gap-2 w-full px-2.5 py-2 text-xs font-semibold text-gray-400 hover:text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
+              <X className="w-3.5 h-3.5" /> Close tab
+            </button>
+          ) : (
+            <button onClick={() => signOut(auth)}
+              className="flex items-center gap-2 w-full px-2.5 py-2 text-xs font-semibold text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+              <LogOut className="w-3.5 h-3.5" /> Sign out
+            </button>
+          )}
         </div>
       </aside>
 
       <div className="flex-1 min-w-0 md:ml-60 pt-14 md:pt-0">
         <div className="px-4 sm:px-6 md:px-8 py-6 md:py-8">
+          {isAdminBrowsing && (
+            <div className="flex items-center gap-2 bg-brand-50 border border-brand-100 text-brand-700 text-xs font-semibold rounded-xl px-3.5 py-2.5 mb-5">
+              <Building2 className="w-3.5 h-3.5 flex-shrink-0" />
+              Viewing {vendor?.name || "this vendor"}'s dashboard as an admin — read-only, this isn't your own vendor account.
+            </div>
+          )}
           {loading ? (
             <div className="flex items-center justify-center py-20">
               <Loader2 className="w-6 h-6 text-orange-500 animate-spin" />

@@ -31,6 +31,7 @@ const AdminAboutPage     = lazy(() => import("./pages/admin/AboutPage"));
 const QuestionsPage      = lazy(() => import("./pages/admin/QuestionsPage"));
 const InterviewerStatsPage = lazy(() => import("./pages/admin/InterviewerStatsPage"));
 const VendorAnalyticsPage  = lazy(() => import("./pages/admin/VendorAnalyticsPage"));
+const VendorDirectoryPage  = lazy(() => import("./pages/admin/VendorDirectoryPage"));
 
 const InterviewerLayout    = lazy(() => import("./components/InterviewerLayout"));
 const InterviewerDashboard = lazy(() => import("./pages/interviewer/Dashboard"));
@@ -156,8 +157,18 @@ function AppRoutes() {
           <Route path="questions"   element={<QuestionsPage />} />
           <Route path="interviewer-stats" element={<InterviewerStatsPage />} />
           <Route path="vendor-analytics" element={<VendorAnalyticsPage />} />
+          <Route path="vendor-directory" element={<VendorDirectoryPage />} />
           <Route path="about"       element={<AdminAboutPage />} />
         </Route>
+
+        {/* An admin browsing a vendor's own dashboard on demand (Admin ->
+           Vendor Dashboards, opened in a new tab per card) — standalone,
+           no AdminLayout wrapper, so it renders exactly like the real
+           /vendor/dashboard a vendor contact sees, just reached by an
+           explicit :vendorId instead of the viewer's own vendorContactFor
+           (see VendorDashboardPage.jsx's isAdminBrowsing). AdminGuard, not
+           VendorGuard, since this is for admins specifically. */}
+        <Route path="/admin/vendor-view/:vendorId" element={<AdminGuard><ErrorBoundary><VendorDashboardPage /></ErrorBoundary></AdminGuard>} />
 
         {/* Interviewer */}
         <Route path="/interviewer" element={<InterviewerGuard><InterviewerLayout /></InterviewerGuard>}>
