@@ -445,6 +445,42 @@ export default function TemplateLifecycleTab() {
                           A smaller number (e.g. 5 for Wed–Sun) leaves the rest of the week closed until the next {WEEKDAY_NAMES[anchorWeekdayOf(t)]}.
                         </p>
                       )}
+                      {/* Time-of-day window — independent of the
+                         rolling/fixed day window above. Narrows Self Book
+                         to only the slots whose start time falls inside
+                         [start, end] on every bookable date (e.g. only
+                         6:00 PM–9:00 PM slots), reusing the same
+                         timeRangeStart/timeRangeEnd filter InlineSlotPicker
+                         already applies to a manually nudged invite — this
+                         just sets it for every self-book draft on this
+                         template instead of one invite at a time. Blank =
+                         no restriction, whole day visible. */}
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <input
+                          type="time"
+                          value={t.selfBookTimeRangeStart || ""}
+                          onChange={e => saveTemplate(t, { selfBookTimeRangeStart: e.target.value || null })}
+                          className={`w-full text-xs font-semibold rounded-lg px-2 py-1.5 border focus:outline-none focus:ring-1 ${
+                            t.selfBookTimeRangeStart
+                              ? "bg-teal-50 border-teal-200 text-teal-700 focus:ring-teal-400"
+                              : "bg-white border-gray-200 text-gray-700 focus:ring-brand-400"
+                          }`}
+                        />
+                        <span className="text-[11px] text-gray-400 flex-shrink-0">to</span>
+                        <input
+                          type="time"
+                          value={t.selfBookTimeRangeEnd || ""}
+                          onChange={e => saveTemplate(t, { selfBookTimeRangeEnd: e.target.value || null })}
+                          className={`w-full text-xs font-semibold rounded-lg px-2 py-1.5 border focus:outline-none focus:ring-1 ${
+                            t.selfBookTimeRangeEnd
+                              ? "bg-teal-50 border-teal-200 text-teal-700 focus:ring-teal-400"
+                              : "bg-white border-gray-200 text-gray-700 focus:ring-brand-400"
+                          }`}
+                        />
+                      </div>
+                      <p className="text-[10px] text-gray-400 leading-snug">
+                        Only Self Book slots starting in this window are shown to candidates (e.g. 6:00 PM–9:00 PM). Leave both blank to show the whole day.
+                      </p>
                     </td>
                     <td className="px-4 py-3 align-top min-w-[16rem] space-y-1.5">
                       {/* Violet — distinct from Status's emerald/amber/gray

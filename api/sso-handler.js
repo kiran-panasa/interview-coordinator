@@ -983,6 +983,13 @@ async function resolveSelfBookTarget(db, session, templateId, replacingInterview
       // cycle as disabled placeholders ("this day existed, you missed it"),
       // which would be meaningless/wrong on an admin-set Nudge range.
       ...(existing.selfBooked ? { cycleStart: win.cycleStart } : {}),
+      // Template-configured time-of-day window (e.g. 6:00 PM–9:00 PM) —
+      // only a fallback: a Nudge-sent invite's OWN timeRangeStart/End
+      // (set per-invite in InterviewerNudgeTab) always wins, since that's
+      // an admin's deliberate narrower choice for that one invite, not
+      // something this template-wide default should quietly override.
+      timeRangeStart: existing.timeRangeStart || capTemplate?.selfBookTimeRangeStart || "",
+      timeRangeEnd: existing.timeRangeEnd || capTemplate?.selfBookTimeRangeEnd || "",
     };
     // Reschedule flow, reusing a pre-existing invite for this template
     // (uncommon, but possible) — best-effort patch so handleConfirmBooking
@@ -1055,6 +1062,8 @@ async function resolveSelfBookTarget(db, session, templateId, replacingInterview
       templateId, templateName: template.name, program: template.program || candidate.program || "",
       round: template.name, duration: template.durationMinutes || 60,
       dateRangeStart, dateRangeEnd, cycleStart, expiresAt,
+      timeRangeStart: template.selfBookTimeRangeStart || "",
+      timeRangeEnd: template.selfBookTimeRangeEnd || "",
       ...(matchedInterviewerIds ? { interviewerIds: matchedInterviewerIds } : {}),
       ...(replacingInterviewId ? { replacingInterviewId } : {}),
       ...(rescheduleReason ? { rescheduleReason } : {}),
@@ -1100,6 +1109,8 @@ async function selfBookStart(req, res) {
       dateRangeStart: inv.dateRangeStart, dateRangeEnd: inv.dateRangeEnd, cycleStart: inv.cycleStart,
       interviewerIds: inv.interviewerIds || null,
       replacingInterviewId: inv.replacingInterviewId || null,
+      timeRangeStart: inv.timeRangeStart || "",
+      timeRangeEnd: inv.timeRangeEnd || "",
     });
   }
   return res.status(200).json({ inviteId: null, ...result.draft });
@@ -1144,6 +1155,8 @@ async function selfBook(req, res) {
     duration: draft.duration,
     dateRangeStart: draft.dateRangeStart,
     dateRangeEnd: draft.dateRangeEnd,
+    ...(draft.timeRangeStart ? { timeRangeStart: draft.timeRangeStart } : {}),
+    ...(draft.timeRangeEnd ? { timeRangeEnd: draft.timeRangeEnd } : {}),
     status: "otp_verified",
     inviteToken: randomToken(16),
     selfBooked: true,
