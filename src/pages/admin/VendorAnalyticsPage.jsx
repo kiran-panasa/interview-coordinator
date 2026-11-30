@@ -458,30 +458,78 @@ export default function VendorAnalyticsPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period, range.from, range.to, monthGranularity, interviewsByDate]);
-  // Overall has no fixed date range to enumerate (it spans everything,
-  // 2000-2099) — buckets are built from whatever scheduledDates actually
-  // exist in `filtered` instead, grouped by calendar year/quarter/month and
-  // sorted chronologically by that same key.
+  // Overall has no fixed date range the way Week/Month do — these build
+  // their OWN bounded, CONTINUOUS sequence of buckets (no skipped periods,
+  // even where a period has zero interviews) that always ends at the
+  // current year/quarter/month, never beyond it. That cap matters: a few
+  // interviews dated years into the future (test data, a placeholder date,
+  // whatever the cause) would otherwise show up as near-empty bars way out
+  // past "now", stretching the whole chart to a mostly-blank timeline — so
+  // those get left out of this trend view entirely (the KPI cards/table
+  // above are unscoped and still count them in the real totals; only this
+  // chart trims to a sane recent window).
+  const QUARTER_MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const overallChartData = useMemo(() => {
     if (period !== "overall") return [];
-    const keyAndLabelOf = (d) => {
-      if (overallGranularity === "year") return { key: String(d.getFullYear()), label: String(d.getFullYear()) };
-      if (overallGranularity === "quarter") {
-        const q = Math.floor(d.getMonth() / 3) + 1;
-        return { key: `${d.getFullYear()}-Q${q}`, label: `Q${q} ${d.getFullYear()}` };
+    const today = new Date();
+
+    if (overallGranularity === "year") {
+      // Years aren't capped to a fixed count of 6 like quarter/month below —
+      // a coarse unit like "year" reads fine spanning the real history as
+      // whole, so this just runs from the earliest actual data's year
+      // through the current year (never past it), filling any gap year
+      // with zero rather than skipping it.
+      const dataYears = filtered.map(iv => iv.scheduledDate ? parseLocalIso(iv.scheduledDate).getFullYear() : null).filter(Boolean);
+      const startYear = Math.min(today.getFullYear(), ...(dataYears.length ? dataYears : [today.getFullYear()]));
+      const years = [];
+      for (let y = startYear; y <= today.getFullYear(); y++) years.push(y);
+      const buckets = new Map(years.map(y => [y, []]));
+      filtered.forEach(iv => {
+        if (!iv.scheduledDate) return;
+        const y = parseLocalIso(iv.scheduledDate).getFullYear();
+        if (buckets.has(y)) buckets.get(y).push(iv);
+      });
+      return years.map(y => bucketLabel(buckets.get(y), String(y)));
+    }
+
+    if (overallGranularity === "quarter") {
+      const WINDOW = 6; // last 6 quarters (1.5 years), ending at the current one
+      const curQuarterIndex = today.getFullYear() * 4 + Math.floor(today.getMonth() / 3);
+      const quarters = [];
+      for (let i = WINDOW - 1; i >= 0; i--) {
+        const idx = curQuarterIndex - i;
+        quarters.push({ year: Math.floor(idx / 4), q: (idx % 4) + 1 });
       }
-      return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, label: d.toLocaleDateString("en-GB", { month: "short", year: "2-digit" }) };
-    };
-    const buckets = new Map(); // sortKey -> { label, list }
+      const keyOf = (q) => `${q.year}-${q.q}`;
+      // Month names, not "Q1"/"Q2" — e.g. "Jan–Mar 2026".
+      const labelOf = (q) => {
+        const startMonth = (q.q - 1) * 3;
+        return `${QUARTER_MONTH_NAMES[startMonth]}–${QUARTER_MONTH_NAMES[startMonth + 2]} ${q.year}`;
+      };
+      const buckets = new Map(quarters.map(q => [keyOf(q), []]));
+      filtered.forEach(iv => {
+        if (!iv.scheduledDate) return;
+        const d = parseLocalIso(iv.scheduledDate);
+        const key = `${d.getFullYear()}-${Math.floor(d.getMonth() / 3) + 1}`;
+        if (buckets.has(key)) buckets.get(key).push(iv);
+      });
+      return quarters.map(q => bucketLabel(buckets.get(keyOf(q)), labelOf(q)));
+    }
+
+    // month
+    const WINDOW = 6; // last 6 months, ending at the current one
+    const months = [];
+    for (let i = WINDOW - 1; i >= 0; i--) months.push(new Date(today.getFullYear(), today.getMonth() - i, 1));
+    const keyOf = (d) => `${d.getFullYear()}-${d.getMonth()}`;
+    const labelOf = (d) => d.toLocaleDateString("en-GB", { month: "short", year: "2-digit" });
+    const buckets = new Map(months.map(d => [keyOf(d), []]));
     filtered.forEach(iv => {
       if (!iv.scheduledDate) return;
-      const { key, label } = keyAndLabelOf(parseLocalIso(iv.scheduledDate));
-      if (!buckets.has(key)) buckets.set(key, { label, list: [] });
-      buckets.get(key).list.push(iv);
+      const d = parseLocalIso(iv.scheduledDate);
+      const key = keyOf(d);
+      if (buckets.has(key)) buckets.get(key).push(iv);
     });
-    return [...buckets.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([, b]) => bucketLabel(b.list, b.label));
+    return months.map(d => bucketLabel(buckets.get(keyOf(d)), labelOf(d)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period, overallGranularity, filtered]);
 
