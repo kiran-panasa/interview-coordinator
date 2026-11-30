@@ -705,8 +705,44 @@ export default function VendorAnalyticsPage() {
         ))}
       </div>
 
-      {view === "table" && (
-      <>
+      {/* ── Trend chart — shown ABOVE the table, not instead of it, when
+         toggled on. Reads the exact same period/sub-period selection
+         (Day/Weekly/Monthly/Overall + Previous/This/Next Week etc.) as the
+         KPI cards above, so it's never a separate thing to configure. ── */}
+      {view === "graph" && (
+        <div className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft p-5 mb-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-1">
+            <div>
+              <h2 className="text-sm font-bold text-gray-900">
+                {period === "day" ? "Today's breakdown" : period === "week" ? "This period, by day" : period === "month" ? "This period, by " + (monthGranularity === "week" ? "week" : "day") : "All time"}
+              </h2>
+              <p className="text-xs text-gray-400 mt-0.5">Completed, Cancelled, Rescheduled and No-Show — same totals as the KPI cards above, just plotted {period === "day" ? "side by side" : "over time"}.</p>
+            </div>
+            {period === "month" && (
+              <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-full w-fit flex-shrink-0">
+                {[["week", "Per Week"], ["day", "Per Day"]].map(([id, label]) => (
+                  <button key={id} onClick={() => setMonthGranularity(id)}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-full whitespace-nowrap transition-colors ${
+                      monthGranularity === id ? "bg-white text-brand-600 shadow-card" : "text-gray-500 hover:text-gray-700"
+                    }`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {period === "overall" ? (
+            <p className="text-sm text-gray-400 py-16 text-center">
+              Overall has no single time axis to plot — pick Day, Weekly or Monthly to see a trend.
+            </p>
+          ) : period === "day" ? (
+            <DaySnapshotChart totals={totals} />
+          ) : (
+            <SeriesTrendChart data={period === "week" ? weekChartData : monthChartData} />
+          )}
+        </div>
+      )}
+
       {/* ── Compare-by toggle + search + sort ── */}
       <div className="flex flex-wrap items-center gap-3 mb-3">
         <div className="flex items-center gap-1 bg-gray-100 p-1.5 rounded-full w-fit">
@@ -856,43 +892,6 @@ export default function VendorAnalyticsPage() {
         )}
         <Pagination page={rowsPagination.page} totalPages={rowsPagination.totalPages} total={rowsPagination.total} pageSize={rowsPagination.pageSize} onPageChange={rowsPagination.setPage} />
       </div>
-      </>
-      )}
-
-      {/* ── Trend chart ── */}
-      {view === "graph" && (
-        <div className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-1">
-            <div>
-              <h2 className="text-sm font-bold text-gray-900">
-                {period === "day" ? "Today's breakdown" : period === "week" ? "This period, by day" : period === "month" ? "This period, by " + (monthGranularity === "week" ? "week" : "day") : "All time"}
-              </h2>
-              <p className="text-xs text-gray-400 mt-0.5">Completed, Cancelled, Rescheduled and No-Show — same totals as the KPI cards above, just plotted {period === "day" ? "side by side" : "over time"}.</p>
-            </div>
-            {period === "month" && (
-              <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-full w-fit flex-shrink-0">
-                {[["week", "Per Week"], ["day", "Per Day"]].map(([id, label]) => (
-                  <button key={id} onClick={() => setMonthGranularity(id)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-full whitespace-nowrap transition-colors ${
-                      monthGranularity === id ? "bg-white text-brand-600 shadow-card" : "text-gray-500 hover:text-gray-700"
-                    }`}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          {period === "overall" ? (
-            <p className="text-sm text-gray-400 py-16 text-center">
-              Overall has no single time axis to plot — pick Day, Weekly or Monthly to see a trend.
-            </p>
-          ) : period === "day" ? (
-            <DaySnapshotChart totals={totals} />
-          ) : (
-            <SeriesTrendChart data={period === "week" ? weekChartData : monthChartData} />
-          )}
-        </div>
-      )}
     </div>
   );
 }
