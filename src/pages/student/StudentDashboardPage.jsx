@@ -513,6 +513,13 @@ export default function StudentDashboardPage() {
       } else if (json?.error === "booking_window_closed") {
         alert(json.message || "Booking for this round isn't open right now. Please check back later.");
         loadDashboard();
+      } else if (json?.error === "duplicate_active_booking") {
+        // templatesInProgress above should already have hidden this
+        // template's card before it ever got this far — this is just the
+        // server-side backstop (e.g. a second tab, or a stale page) so it
+        // still never leaves a duplicate interview behind if that happens.
+        alert(json.message || "You already have an interview scheduled for this round.");
+        loadDashboard();
       } else {
         // Surfaces the actual failure (e.g. template_not_assigned) instead
         // of a generic message that looks identical whether the request
@@ -672,9 +679,20 @@ export default function StudentDashboardPage() {
   // "Ready to Book" list at all (self-booked ones only appear there once
   // actually booked), so counting them here would permanently disable Self
   // Book for that template with no visible invite left to explain why.
-  const templatesInProgress = new Set(
-    awaiting.filter(i => i.selfBooked).map(i => i.templateId).filter(Boolean)
-  );
+  // The gap this used to miss: the moment a self-book slot is actually
+  // confirmed, its invite flips straight to "confirmed" (see
+  // confirmSelfBooking in booking.service.js) — out of `awaiting`'s own
+  // "slot_selected"/"pending_confirmation" filter — so for the entire time
+  // a REAL interview sits there as "scheduled", nothing here was still
+  // flagging that template as in-progress, and Self Book quietly offered a
+  // second, duplicate booking for the very round the candidate was already
+  // booked into. Folding in every template with a current real interview
+  // still "scheduled"/"pending_acceptance" closes that gap — matches the
+  // same server-side check resolveSelfBookTarget now enforces either way.
+  const templatesInProgress = new Set([
+    ...awaiting.filter(i => i.selfBooked).map(i => i.templateId).filter(Boolean),
+    ...interviews.filter(i => ["scheduled", "pending_acceptance"].includes(i.status) && i.templateId).map(i => i.templateId),
+  ]);
   // An admin rejecting a picked slot (handleRejectBooking in
   // CandidateSchedulingTab.jsx) sets the invite's status to "cancelled"
   // with a rejectionReason — the candidate already gets an email about it,

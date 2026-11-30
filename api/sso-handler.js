@@ -923,6 +923,31 @@ async function resolveSelfBookTarget(db, session, templateId, replacingInterview
     }
   }
 
+  // Duplicate-booking guard — a candidate must never end up with two ACTIVE
+  // (unresolved) interviews for the same template at once. "Active" means
+  // scheduled/pending_acceptance; once one resolves (completed, cancelled,
+  // no-show, etc.) booking again is fine, same as always. This was missing
+  // entirely before — nothing here or in /api/sso/me's attempt-count check
+  // (which only ever counted COMPLETED interviews) stopped a second,
+  // independent booking for a template the candidate already had one
+  // scheduled for. Excludes the specific interview THIS call is
+  // rescheduling (replacingInterviewId) — resolving that one by moving it
+  // to a new time is the same booking, not a duplicate of it.
+  const activeDuplicateSnap = await db.collection("interviews")
+    .where("candidateId", "==", session.candidateId)
+    .where("templateId", "==", templateId)
+    .where("status", "in", ["scheduled", "pending_acceptance"])
+    .get();
+  const activeDuplicate = activeDuplicateSnap.docs.find(d => d.id !== replacingInterviewId);
+  if (activeDuplicate) {
+    const iv = activeDuplicate.data();
+    return {
+      error: "duplicate_active_booking",
+      status: 409,
+      message: `You already have ${capTemplate?.name ? `a "${capTemplate.name}"` : "an"} interview scheduled on ${iv.scheduledDate} at ${iv.scheduledTime}. Please attend it, or cancel/reschedule that one first before booking again.`,
+    };
+  }
+
   const existingSnap = await db.collection("scheduleInvites")
     .where("candidateId", "==", session.candidateId)
     .where("templateId", "==", templateId)
