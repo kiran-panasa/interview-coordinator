@@ -479,7 +479,7 @@ export default function TemplateLifecycleTab() {
                         />
                       </div>
                       <p className="text-[10px] text-gray-400 leading-snug">
-                        Only Self Book slots starting in this window are shown to candidates (e.g. 6:00 PM–9:00 PM). Leave both blank to show the whole day.
+                        Only Self Book slots starting in this window are shown to candidates. Leave both blank to show the whole day.
                       </p>
                     </td>
                     <td className="px-4 py-3 align-top min-w-[16rem] space-y-1.5">
