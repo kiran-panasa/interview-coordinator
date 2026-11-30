@@ -226,7 +226,9 @@ export default function VendorAnalyticsPage() {
   // chart below) — independent of the period tabs, so switching Day/Week/
   // Month keeps whichever view was active. monthGranularity only matters
   // while period === "month" and view === "graph".
-  const [view,             setView]             = useState("table"); // table | graph
+  // Graph is the default — visible the moment the page loads, right above
+  // the table, with no click needed to see it first.
+  const [view,             setView]             = useState("graph"); // table | graph
   const [monthGranularity, setMonthGranularity]  = useState("week"); // week | day
 
   const periodRange = period === "day" ? dayRange(dayOffset)
