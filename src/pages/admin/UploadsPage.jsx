@@ -45,6 +45,40 @@ function groupByUploadDate(candidates) {
     .map(([date, list]) => ({ date, candidates: list }));
 }
 
+// Same idea, bucketed by calendar month instead of exact day — for
+// scanning a longer upload history at a glance without scrolling through
+// every single day.
+function monthKey(isoTimestamp) {
+  const d = new Date(isoTimestamp);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function formatMonthLabel(key) {
+  const [y, m] = key.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function groupByUploadMonth(candidates) {
+  const byMonth = new Map();
+  candidates.forEach(c => {
+    if (!c.createdAt) return;
+    const key = monthKey(c.createdAt);
+    if (!byMonth.has(key)) byMonth.set(key, []);
+    byMonth.get(key).push(c);
+  });
+  return [...byMonth.entries()]
+    .sort(([a], [b]) => b.localeCompare(a)) // newest month first
+    .map(([date, list]) => ({ date, candidates: list }));
+}
+
+// Fixed display order so the breakdown reads the same way on every date —
+// Cancelled/No Show show as an explicit "0" rather than silently
+// disappearing on a good day, same reasoning as the Candidates page's own
+// Status filter counts. Any other status that shows up (declined,
+// dropped_off, partially_completed, pending_acceptance — all real but
+// rare) is appended after, still only when it actually occurred.
+const BREAKDOWN_ORDER = ["scheduled", "completed", "cancelled", "no_show", "not_started"];
+
 // Its own standalone page (reachable only via the "Uploads" button on the
 // Candidates page toolbar, not a separate sidebar nav item) rather than a
 // modal — a full Program-tab selector of its own, same as Candidates'
@@ -56,11 +90,12 @@ export default function UploadsPage() {
   const templatesById = new Map(templates.map(t => [t.id, t]));
 
   const [activeProgram, setActiveProgram] = useState("all");
+  const [granularity, setGranularity] = useState("day"); // "day" | "month"
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [groups, setGroups] = useState([]);
-  const [expanded, setExpanded] = useState(null); // one date key at a time
-  const [statusByDate, setStatusByDate] = useState({}); // date -> Map(candidateId -> statuses[])
+  const [expanded, setExpanded] = useState(null); // one date/month key at a time
+  const [statusByDate, setStatusByDate] = useState({}); // key -> Map(candidateId -> statuses[])
   const [statusLoadingDate, setStatusLoadingDate] = useState(null);
 
   useEffect(() => {
@@ -81,12 +116,12 @@ export default function UploadsPage() {
           if (activeProgram !== "all") return candidateHasProgram(c, activeProgram);
           return true;
         });
-        setGroups(groupByUploadDate(scoped));
+        setGroups(granularity === "month" ? groupByUploadMonth(scoped) : groupByUploadDate(scoped));
       })
       .catch(e => { if (!cancelled) setError(e.message || "Couldn't load upload history."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [activeProgram]);
+  }, [activeProgram, granularity]);
 
   // Fetched lazily, once per date, the moment it's actually expanded — a
   // bulk sweep (computeLatestStatusByPair/statusesFromBulkPairMap, same
@@ -123,7 +158,12 @@ export default function UploadsPage() {
       const seen = new Set(statuses.map(s => s.status));
       seen.forEach(s => { counts[s] = (counts[s] || 0) + 1; });
     });
-    return counts;
+    // Fixed order first (Cancelled/No Show always shown, even as 0, so a
+    // clean day and a bad day read on the same scale), then anything else
+    // that actually occurred.
+    const ordered = BREAKDOWN_ORDER.map(status => [status, counts[status] || 0]);
+    const extra = Object.entries(counts).filter(([status]) => !BREAKDOWN_ORDER.includes(status));
+    return [...ordered, ...extra];
   };
 
   return (
@@ -156,6 +196,17 @@ export default function UploadsPage() {
         </motion.div>
       )}
 
+      <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={1.5} className="flex items-center gap-1 mb-5 bg-gray-100 rounded-full p-1 w-fit">
+        {[{ id: "day", label: "Day wise" }, { id: "month", label: "Month wise" }].map(opt => (
+          <button key={opt.id} onClick={() => setGranularity(opt.id)}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-colors ${
+              granularity === opt.id ? "bg-white text-brand-600 shadow-sm" : "text-gray-500 hover:text-gray-700"
+            }`}>
+            {opt.label}
+          </button>
+        ))}
+      </motion.div>
+
       {loading ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="w-5 h-5 text-brand-500 animate-spin" />
@@ -176,20 +227,26 @@ export default function UploadsPage() {
               <div key={date} className="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-soft">
                 <button
                   onClick={() => toggleExpand(date, candidates)}
-                  className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left"
+                  className="w-full flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 hover:bg-gray-50 transition-colors text-left"
                 >
-                  {isOpen ? <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" /> : <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />}
-                  <CalendarDays className="w-4 h-4 text-brand-400 flex-shrink-0" />
-                  <span className="font-semibold text-gray-800 text-sm">{formatDate(date)}</span>
-                  <span className="text-xs text-gray-400">
-                    {candidates.length} candidate{candidates.length === 1 ? "" : "s"} added
+                  <span className="flex items-center gap-3 flex-shrink-0">
+                    {isOpen ? <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" /> : <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />}
+                    <CalendarDays className="w-4 h-4 text-brand-400 flex-shrink-0" />
+                    <span className="font-semibold text-gray-800 text-sm whitespace-nowrap">
+                      {granularity === "month" ? formatMonthLabel(date) : formatDate(date)}
+                    </span>
+                    <span className="text-xs text-gray-400 whitespace-nowrap">
+                      {candidates.length} candidate{candidates.length === 1 ? "" : "s"} added
+                    </span>
                   </span>
                   {/* Compact status bar — only renders once this date's
                      statuses have actually been fetched (first expand), so
-                     collapsing and reopening it again is instant. */}
+                     collapsing and reopening it again is instant. Wraps to
+                     its own line on narrow/mobile screens instead of
+                     overflowing the row. */}
                   {breakdown && (
-                    <span className="flex flex-wrap items-center gap-1.5 ml-auto">
-                      {Object.entries(breakdown).map(([status, count]) => (
+                    <span className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:ml-auto">
+                      {breakdown.map(([status, count]) => (
                         <span key={status}
                           className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${STATUS_STYLES[status] || "bg-gray-50 text-gray-500 ring-gray-200"}`}>
                           {STATUS_LABELS[status] || status} · {count}
