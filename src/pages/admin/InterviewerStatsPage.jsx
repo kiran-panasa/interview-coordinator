@@ -81,7 +81,7 @@ export default function InterviewerStatsPage() {
   const [view, setView] = useState("stats");
   const [dateFrom,     setDateFrom]     = useState(firstOfMonthIso());
   const [dateTo,       setDateTo]       = useState(todayIso());
-  const interviews       = useInterviewsInDateRange(dateFrom, dateTo);
+  const { interviews }   = useInterviewsInDateRange(dateFrom, dateTo);
   const { data: templates = [] } = useTemplates();
   const { data: programs  = [] } = usePrograms();
   const { data: usersAll  = [] } = useUsers();
@@ -95,7 +95,7 @@ export default function InterviewerStatsPage() {
   const [leaderboardProgramIds, setLeaderboardProgramIds] = useState([]);
   const leaderboardRange = leaderboardPeriod === "week" ? thisWeekRange()
     : leaderboardPeriod === "month" ? thisMonthRange() : allTimeRange();
-  const leaderboardInterviews = useInterviewsInDateRange(leaderboardRange.from, leaderboardRange.to);
+  const { interviews: leaderboardInterviews } = useInterviewsInDateRange(leaderboardRange.from, leaderboardRange.to);
 
   const [programIds,   setProgramIds]   = useState([]);
   const [statuses,     setStatuses]     = useState([]);

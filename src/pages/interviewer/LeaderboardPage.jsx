@@ -62,7 +62,7 @@ export default function LeaderboardPage() {
   const { userProfile } = useAuth();
   const [period, setPeriod] = useState("week");
   const range = RANGE_FOR[period]();
-  const interviews = useInterviewsInDateRange(range.from, range.to);
+  const { interviews } = useInterviewsInDateRange(range.from, range.to);
   const { data: usersAll = [] } = useUsers();
 
   // Sorted by completed count, but nothing in the UI below labels that order

@@ -129,7 +129,7 @@ export default function InterviewsPage() {
   // ahead of the subscription itself since the hook needs these as args.
   const [filterDateFrom, setFilterDateFrom] = useState(yesterdayIso());
   const [filterDateTo,   setFilterDateTo]   = useState(todayIso());
-  const interviews = useInterviewsInDateRange(filterDateFrom, filterDateTo);
+  const { interviews } = useInterviewsInDateRange(filterDateFrom, filterDateTo);
 
   // Auto-heals rows stuck with an eventId but no meetLink — Google creates
   // the Meet room a little after the Calendar event, and occasionally later

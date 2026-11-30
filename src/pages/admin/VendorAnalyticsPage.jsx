@@ -237,7 +237,16 @@ export default function VendorAnalyticsPage() {
     ? { from: dateFilterFrom, to: dateFilterTo || dateFilterFrom }
     : periodRange;
 
-  const interviews = useInterviewsInDateRange(range.from, range.to);
+  // `interviewsLoading` is true from the instant the period/quick-pick
+  // changes until the NEW range's data actually lands — `interviews` itself
+  // deliberately keeps showing the previous range's rows that whole time
+  // (see useInterviewsInDateRange), so this is what lets the KPI cards,
+  // chart and table all visibly dim together while they're stale, rather
+  // than silently looking like settled, correct numbers for the period
+  // that's now selected — the dataviz skill's "refetch keeps the frame: old
+  // render at reduced opacity" pattern, not a flash to empty and not a
+  // skeleton either.
+  const { interviews, loading: interviewsLoading } = useInterviewsInDateRange(range.from, range.to);
 
   const { data: templates = [] } = useTemplates();
   const { data: programs  = [] } = usePrograms();
@@ -677,6 +686,11 @@ export default function VendorAnalyticsPage() {
         </span>
       </div>
 
+      {/* Dims the KPI cards, chart and table TOGETHER while the just-picked
+         period's data is still in flight — one shared flag so all three
+         always move in lockstep, never one looking "updated" while the
+         others still show the previous period's numbers. */}
+      <div className={`transition-opacity duration-200 ${interviewsLoading ? "opacity-40" : "opacity-100"}`}>
       {/* ── KPI cards ── */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
         {KPI_CARDS.map((c, i) => (
@@ -903,6 +917,7 @@ export default function VendorAnalyticsPage() {
       </div>
       </>
       )}
+      </div>
     </div>
   );
 }
