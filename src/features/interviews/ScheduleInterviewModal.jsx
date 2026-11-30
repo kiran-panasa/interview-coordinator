@@ -5,7 +5,7 @@ import Button from "../../components/Button";
 import DatePicker from "../../components/DatePicker";
 import TimePicker from "../../components/TimePicker";
 import SearchableSelect from "../../components/SearchableSelect";
-import { formatTimeLabel } from "../../utils/dates";
+import { formatDate, formatTimeLabel } from "../../utils/dates";
 import { getInterviewsForCandidateTemplate } from "../../api/interviews";
 import { computeBlocked, countAttemptsNoShowsCancellations } from "../../utils/candidateBlocking";
 
@@ -105,9 +105,19 @@ export default function ScheduleInterviewModal({
   // — this interview IS the one being evaluated, so re-warning about it
   // against its own template is noise, not useful.
   const [blockWarning, setBlockWarning] = useState("");
+  // Same gap this just closed on the candidate's own self-book side
+  // (resolveSelfBookTarget, api/sso-handler.js) — a candidate must never
+  // end up with two ACTIVE (unresolved) interviews for the same template
+  // at once. Admin scheduling still isn't blocked outright (same reasoning
+  // as blockWarning above — overriding is the whole point of this page),
+  // just surfaced so it's a deliberate choice. Shows the existing
+  // interview's own date/time so it's obvious at a glance whether it's a
+  // same-day duplicate or just an earlier one that hasn't resolved yet.
+  const [duplicateWarning, setDuplicateWarning] = useState("");
   useEffect(() => {
     let cancelled = false;
     setBlockWarning("");
+    setDuplicateWarning("");
     if (editTarget || !form.candidateId || !form.templateId) return;
     const candidate = candidates.find(c => c.id === form.candidateId);
     const template = templates.find(t => t.id === form.templateId);
@@ -117,9 +127,17 @@ export default function ScheduleInterviewModal({
       const counts = countAttemptsNoShowsCancellations(list);
       const { blocked, blockReason } = computeBlocked(template, form.templateId, candidate, counts);
       if (blocked) setBlockWarning(blockReason);
+      const active = list.find(iv => ["scheduled", "pending_acceptance"].includes(iv.status));
+      if (active) {
+        const sameDate = active.scheduledDate === form.scheduledDate;
+        setDuplicateWarning(
+          `Already has this round scheduled on ${formatDate(active.scheduledDate)} at ${formatTimeLabel(active.scheduledTime)}`
+          + (sameDate ? " — the same date you're booking now." : ".")
+        );
+      }
     }).catch(() => {});
     return () => { cancelled = true; };
-  }, [editTarget, form.candidateId, form.templateId, candidates, templates]);
+  }, [editTarget, form.candidateId, form.templateId, form.scheduledDate, candidates, templates]);
 
   return (
     <Modal open={open} onClose={onClose}
@@ -253,6 +271,12 @@ export default function ScheduleInterviewModal({
               </optgroup>
             )}
           </select>
+          {duplicateWarning && (
+            <p className="flex items-start gap-1.5 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2">
+              <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+              This candidate already has an active interview for this template. {duplicateWarning}
+            </p>
+          )}
           {blockWarning && (
             <p className="flex items-start gap-1.5 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2">
               <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
