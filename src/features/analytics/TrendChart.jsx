@@ -1,6 +1,6 @@
 import {
   ResponsiveContainer, BarChart, Bar, Cell, LabelList,
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from "recharts";
 
 // Validated against the dataviz skill's colorblind/contrast checks as this
@@ -68,34 +68,37 @@ export function DaySnapshotChart({ totals }) {
   );
 }
 
-// Week/Month trend — "trend over time, tell distinct series apart" ->
-// multi-line, categorical color (dataviz skill's form table). A line reads
-// cleanly whether there are 7 points (a week) or ~30 (a month per-day),
-// where a grouped-bar equivalent would turn into unreadable clutter.
+// Week/Month trend — grouped bar, one cluster per day/week, four bars per
+// cluster (categorical color, fixed order). Wrapped in its own horizontally
+// scrollable track and given a minimum width scaled to the point count, so
+// a month's ~30 daily clusters stay readable (comfortably bar-width apart)
+// instead of being squeezed to fit, rather than silently thinning the bars.
 export function SeriesTrendChart({ data }) {
+  const minWidth = Math.max(560, data.length * 72);
   return (
-    <ResponsiveContainer width="100%" height={320}>
-      <LineChart data={data} margin={{ top: 16, right: 16, left: 0, bottom: 8 }}>
-        <CartesianGrid vertical={false} stroke={GRID_STROKE} />
-        <XAxis dataKey="label" tick={AXIS_TICK} axisLine={{ stroke: "#e5e7eb" }} tickLine={false}
-          interval="preserveStartEnd" minTickGap={16} />
-        <YAxis allowDecimals={false} tick={AXIS_TICK} axisLine={false} tickLine={false} width={32} />
-        {/* Shared crosshair + one tooltip listing every series at that X —
-           the dataviz skill's default hover layer for a line chart. */}
-        <Tooltip content={<ChartTooltip />} cursor={{ stroke: "#d1d5db", strokeWidth: 1 }} />
-        {/* Legend always present for >=2 series — identity is never
-           color-alone. Line-shaped keys (iconType="plainline") mirror the
-           mark itself, same rule the tooltip rows follow. */}
-        <Legend
-          formatter={(value) => <span className="text-xs font-semibold text-gray-600">{CATEGORY_LABELS[value] || value}</span>}
-          iconType="plainline" iconSize={14}
-        />
-        {CATEGORY_KEYS.map(key => (
-          <Line key={key} type="monotone" dataKey={key} name={key}
-            stroke={CATEGORY_COLORS[key]} strokeWidth={2} dot={{ r: 3, strokeWidth: 0 }}
-            activeDot={{ r: 5 }} />
-        ))}
-      </LineChart>
-    </ResponsiveContainer>
+    <div className="overflow-x-auto -mx-1 px-1 scrollbar-thin">
+      <div style={{ minWidth }}>
+        <ResponsiveContainer width="100%" height={320}>
+          <BarChart data={data} margin={{ top: 16, right: 16, left: 0, bottom: 8 }} barGap={2} barCategoryGap="20%">
+            <CartesianGrid vertical={false} stroke={GRID_STROKE} />
+            <XAxis dataKey="label" tick={AXIS_TICK} axisLine={{ stroke: "#e5e7eb" }} tickLine={false} interval={0} />
+            <YAxis allowDecimals={false} tick={AXIS_TICK} axisLine={false} tickLine={false} width={32} />
+            {/* Per-bar hover tooltip — the dataviz skill's default hover
+               layer for bars (the mark itself is the hit target, no
+               crosshair needed). */}
+            <Tooltip content={<ChartTooltip />} cursor={{ fill: "#f9fafb" }} />
+            {/* Legend always present for >=2 series — identity is never
+               color-alone. Rect-shaped keys mirror the bar mark itself. */}
+            <Legend
+              formatter={(value) => <span className="text-xs font-semibold text-gray-600">{CATEGORY_LABELS[value] || value}</span>}
+              iconType="rect" iconSize={10}
+            />
+            {CATEGORY_KEYS.map(key => (
+              <Bar key={key} dataKey={key} name={key} fill={CATEGORY_COLORS[key]} radius={[3, 3, 0, 0]} maxBarSize={28} />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
   );
 }

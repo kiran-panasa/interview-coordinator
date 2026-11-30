@@ -222,13 +222,11 @@ export default function VendorAnalyticsPage() {
   const [search,      setSearch]      = useState("");
   const [sortBy,      setSortBy]      = useState("completed");
   const [sortDir,     setSortDir]     = useState("desc");
-  // Table (the existing vendor/panelist comparison) vs Graph (the trend
-  // chart below) — independent of the period tabs, so switching Day/Week/
-  // Month keeps whichever view was active. monthGranularity only matters
-  // while period === "month" and view === "graph".
-  // Graph is the default — visible the moment the page loads, right above
-  // the table, with no click needed to see it first.
-  const [view,             setView]             = useState("graph"); // table | graph
+  // monthGranularity only matters while period === "month" and showGraph.
+  // Graph and Table are independent, each visible by default the moment
+  // the page loads — no click needed to see either one first.
+  const [showGraph, setShowGraph] = useState(true);
+  const [showTable, setShowTable] = useState(true);
   const [monthGranularity, setMonthGranularity]  = useState("week"); // week | day
 
   const periodRange = period === "day" ? dayRange(dayOffset)
@@ -695,23 +693,22 @@ export default function VendorAnalyticsPage() {
         ))}
       </div>
 
-      {/* ── Table / Graph toggle ── */}
-      <div className="flex items-center gap-1 bg-gray-100 p-1.5 rounded-full w-fit mb-3">
-        {[["table", "Table", Table2], ["graph", "Graph", LineChartIcon]].map(([id, label, Icon]) => (
-          <button key={id} onClick={() => setView(id)}
-            className={`flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-full whitespace-nowrap transition-colors ${
-              view === id ? "bg-white text-brand-600 shadow-card" : "text-gray-500 hover:text-gray-700"
-            }`}>
-            <Icon className="w-3.5 h-3.5" /> {label}
-          </button>
-        ))}
-      </div>
+      {/* ── Graph toggle — its own button, independent of Table's (which
+         sits right above the table itself, further down), so either
+         section can be shown/hidden on its own instead of one switch
+         forcing them to trade places. ── */}
+      <button onClick={() => setShowGraph(s => !s)}
+        className={`flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-full whitespace-nowrap transition-colors border mb-3 ${
+          showGraph ? "bg-brand-50 border-brand-200 text-brand-600" : "bg-white border-gray-200 text-gray-500 hover:bg-gray-50"
+        }`}>
+        <LineChartIcon className="w-3.5 h-3.5" /> Graph
+      </button>
 
       {/* ── Trend chart — shown ABOVE the table, not instead of it, when
          toggled on. Reads the exact same period/sub-period selection
          (Day/Weekly/Monthly/Overall + Previous/This/Next Week etc.) as the
          KPI cards above, so it's never a separate thing to configure. ── */}
-      {view === "graph" && (
+      {showGraph && (
         <div className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft p-5 mb-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-1">
             <div>
@@ -745,6 +742,16 @@ export default function VendorAnalyticsPage() {
         </div>
       )}
 
+      {/* ── Table toggle — see the Graph toggle's own comment above. ── */}
+      <button onClick={() => setShowTable(s => !s)}
+        className={`flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-full whitespace-nowrap transition-colors border mb-3 ${
+          showTable ? "bg-brand-50 border-brand-200 text-brand-600" : "bg-white border-gray-200 text-gray-500 hover:bg-gray-50"
+        }`}>
+        <Table2 className="w-3.5 h-3.5" /> Table
+      </button>
+
+      {showTable && (
+      <>
       {/* ── Compare-by toggle + search + sort ── */}
       <div className="flex flex-wrap items-center gap-3 mb-3">
         <div className="flex items-center gap-1 bg-gray-100 p-1.5 rounded-full w-fit">
@@ -894,6 +901,8 @@ export default function VendorAnalyticsPage() {
         )}
         <Pagination page={rowsPagination.page} totalPages={rowsPagination.totalPages} total={rowsPagination.total} pageSize={rowsPagination.pageSize} onPageChange={rowsPagination.setPage} />
       </div>
+      </>
+      )}
     </div>
   );
 }
