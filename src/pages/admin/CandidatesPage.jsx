@@ -1,4 +1,5 @@
 import { useState, useRef, useMemo, useCallback, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import { motion } from "framer-motion";
 import {
@@ -28,7 +29,6 @@ import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { usePagination } from "../../hooks/usePagination";
 import AttemptOverridesModal from "../../features/candidates/AttemptOverridesModal";
 import CandidateHistoryModal from "../../features/candidates/CandidateHistoryModal";
-import UploadHistoryModal from "../../features/candidates/UploadHistoryModal";
 import { getCandidateProgramIds, candidateHasProgram } from "../../utils/candidatePrograms";
 import { timelineDetail, buildCandidateTimeline } from "../../utils/candidateTimeline";
 
@@ -229,6 +229,7 @@ function downloadSampleExcel(templates = [], programs = []) {
 
 export default function CandidatesPage() {
   const { currentUser } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: programs   = [] } = usePrograms();
   const { data: templates  = [] } = useTemplates();
@@ -243,7 +244,6 @@ export default function CandidatesPage() {
   const [showCSV,    setShowCSV]    = useState(false);
   const [attemptsTarget, setAttemptsTarget] = useState(null);
   const [historyTarget,  setHistoryTarget]  = useState(null);
-  const [showUploadHistory, setShowUploadHistory] = useState(false);
 
   // Template (multi), per-template-status (multi), and Date Added (range)
   // filters — all need the real full candidate list to filter against (not
@@ -1211,10 +1211,10 @@ export default function CandidatesPage() {
           className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
           <Download className="w-3.5 h-3.5" /> {downloadingHistory ? "Preparing…" : "Download History"}
         </button>
-        <button onClick={() => setShowUploadHistory(true)}
+        <button onClick={() => navigate("/admin/uploads")}
           title="Candidates grouped by the date they were added — single adds and CSV imports alike"
           className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition-colors">
-          <CalendarDays className="w-3.5 h-3.5" /> Upload History
+          <CalendarDays className="w-3.5 h-3.5" /> Uploads
         </button>
       </motion.div>
 
@@ -1751,13 +1751,6 @@ export default function CandidatesPage() {
       <CandidateHistoryModal
         candidate={historyTarget}
         onClose={() => setHistoryTarget(null)}
-      />
-
-      <UploadHistoryModal
-        open={showUploadHistory}
-        onClose={() => setShowUploadHistory(false)}
-        activeProgram={activeProgram}
-        templatesById={templatesById}
       />
 
       {toast && <Toast message={toast.message} type={toast.type} onDone={() => setToast(null)} />}

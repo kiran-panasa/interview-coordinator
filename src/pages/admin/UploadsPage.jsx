@@ -1,11 +1,17 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
+import { motion } from "framer-motion";
 import { ChevronDown, ChevronRight, Loader2, CalendarDays } from "lucide-react";
-import Modal from "../../components/Modal";
 import { getCandidates, getInterviewsForTemplates } from "../../api/firestore";
+import { usePrograms, useTemplates } from "../../hooks/queries";
 import { candidateHasProgram, getCandidateProgramIds } from "../../utils/candidatePrograms";
 import { computeLatestStatusByPair, statusesFromBulkPairMap } from "../../utils/candidateTemplateStatus";
 import { STYLES as STATUS_STYLES, LABELS as STATUS_LABELS } from "../../components/Badge";
 import { formatDate } from "../../utils/dates";
+
+const fadeUp = {
+  hidden:  { opacity: 0, y: 12 },
+  visible: (i = 0) => ({ opacity: 1, y: 0, transition: { delay: i * 0.05, duration: 0.3, ease: "easeOut" } }),
+};
 
 // Local calendar date (not toISOString, which is UTC and can shift a
 // late-evening IST add back to the previous day) — same reasoning as every
@@ -39,7 +45,17 @@ function groupByUploadDate(candidates) {
     .map(([date, list]) => ({ date, candidates: list }));
 }
 
-export default function UploadHistoryModal({ open, onClose, activeProgram, templatesById }) {
+// Its own standalone page (reachable only via the "Uploads" button on the
+// Candidates page toolbar, not a separate sidebar nav item) rather than a
+// modal — a full Program-tab selector of its own, same as Candidates'
+// own tabs, instead of silently inheriting whatever tab Candidates
+// happened to be on when it was opened.
+export default function UploadsPage() {
+  const { data: programs  = [] } = usePrograms();
+  const { data: templates = [] } = useTemplates();
+  const templatesById = new Map(templates.map(t => [t.id, t]));
+
+  const [activeProgram, setActiveProgram] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [groups, setGroups] = useState([]);
@@ -48,7 +64,6 @@ export default function UploadHistoryModal({ open, onClose, activeProgram, templ
   const [statusLoadingDate, setStatusLoadingDate] = useState(null);
 
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     setLoading(true);
     setError("");
@@ -57,10 +72,9 @@ export default function UploadHistoryModal({ open, onClose, activeProgram, templ
     getCandidates()
       .then(all => {
         if (cancelled) return;
-        // Same Program-tab scoping rule as the main Candidates table
-        // (CandidatesPage.jsx's own `filtered`) — "unassigned" means no
-        // program at all, a specific program id means that exact match,
-        // "all" means everyone.
+        // Same Program-tab scoping rule as the main Candidates table —
+        // "unassigned" means no program at all, a specific program id
+        // means that exact match, "all" means everyone.
         const scoped = all.filter(c => {
           if (c.archived === true) return false;
           if (activeProgram === "unassigned") return getCandidateProgramIds(c).length === 0;
@@ -72,7 +86,7 @@ export default function UploadHistoryModal({ open, onClose, activeProgram, templ
       .catch(e => { if (!cancelled) setError(e.message || "Couldn't load upload history."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [open, activeProgram]);
+  }, [activeProgram]);
 
   // Fetched lazily, once per date, the moment it's actually expanded — a
   // bulk sweep (computeLatestStatusByPair/statusesFromBulkPairMap, same
@@ -113,15 +127,43 @@ export default function UploadHistoryModal({ open, onClose, activeProgram, templ
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Upload History" wide>
+    <div className="p-4 sm:p-6 md:p-8">
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="mb-6">
+        <h1 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
+          <CalendarDays className="w-5 h-5 text-brand-500" /> Uploads
+        </h1>
+        <p className="text-sm text-gray-500 mt-1">
+          Candidates grouped by the date they were added — a single Add Candidate or a bulk CSV import alike.
+        </p>
+      </motion.div>
+
+      {programs.length > 0 && (
+        <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={1} className="flex border-b border-gray-200 mb-5 overflow-x-auto scrollbar-thin">
+          {[
+            { id: "all", label: "All" },
+            ...programs.map(p => ({ id: p.id, label: p.name })),
+            { id: "unassigned", label: "Unassigned" },
+          ].map(tab => (
+            <button key={tab.id} onClick={() => setActiveProgram(tab.id)}
+              className={`px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px whitespace-nowrap flex-shrink-0 transition-colors ${
+                activeProgram === tab.id
+                  ? "border-brand-600 text-brand-600"
+                  : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+              }`}>
+              {tab.label}
+            </button>
+          ))}
+        </motion.div>
+      )}
+
       {loading ? (
-        <div className="flex items-center justify-center py-14">
+        <div className="flex items-center justify-center py-20">
           <Loader2 className="w-5 h-5 text-brand-500 animate-spin" />
         </div>
       ) : error ? (
-        <p className="text-sm text-rose-600 text-center py-8">{error}</p>
+        <p className="text-sm text-rose-600 text-center py-10">{error}</p>
       ) : groups.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 py-14">
+        <div className="flex flex-col items-center gap-2 py-20 bg-white rounded-[1.75rem] border border-gray-100 shadow-soft">
           <CalendarDays className="w-8 h-8 text-gray-200" />
           <p className="text-sm text-gray-400">No candidates found for this tab yet.</p>
         </div>
@@ -131,10 +173,10 @@ export default function UploadHistoryModal({ open, onClose, activeProgram, templ
             const isOpen = expanded === date;
             const breakdown = breakdownFor(date);
             return (
-              <div key={date} className="border border-gray-100 rounded-2xl overflow-hidden">
+              <div key={date} className="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-soft">
                 <button
                   onClick={() => toggleExpand(date, candidates)}
-                  className="w-full flex items-center gap-3 px-4 py-3 bg-white hover:bg-gray-50 transition-colors text-left"
+                  className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left"
                 >
                   {isOpen ? <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" /> : <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />}
                   <CalendarDays className="w-4 h-4 text-brand-400 flex-shrink-0" />
@@ -163,7 +205,7 @@ export default function UploadHistoryModal({ open, onClose, activeProgram, templ
                         <Loader2 className="w-4 h-4 text-brand-400 animate-spin" />
                       </div>
                     ) : (
-                      <div className="space-y-2 max-h-80 overflow-y-auto">
+                      <div className="space-y-2 max-h-96 overflow-y-auto">
                         {candidates.map(c => {
                           const statuses = statusByDate[date]?.get(c.id) || [];
                           return (
@@ -196,6 +238,6 @@ export default function UploadHistoryModal({ open, onClose, activeProgram, templ
           })}
         </div>
       )}
-    </Modal>
+    </div>
   );
 }
