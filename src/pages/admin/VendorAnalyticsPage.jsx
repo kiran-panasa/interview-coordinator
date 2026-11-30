@@ -397,6 +397,20 @@ export default function VendorAnalyticsPage() {
   };
   const totals = useMemo(() => aggregateTotals(filtered), [filtered]);
 
+  // "Overall" actually fetches a wide sentinel range (2000-2099) so nothing
+  // real ever falls outside it — but showing that literal range back to the
+  // admin reads as a made-up/placeholder date span, not "all our data."
+  // This is display-only: the real earliest scheduledDate actually on
+  // record (so it reflects whenever interview data genuinely started being
+  // entered) through today, growing by a day every day it's looked at — it
+  // never changes what's actually counted or charted, only the label.
+  const overallDisplayRange = useMemo(() => {
+    if (period !== "overall") return null;
+    const dates = filtered.map(iv => iv.scheduledDate).filter(Boolean);
+    const earliest = dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : todayIso();
+    return { from: earliest, to: todayIso() };
+  }, [period, filtered]);
+
   // ── Trend chart data — reuses the exact same `filtered` list and the
   // exact same bumpCounts/withRates math as the KPI cards/table above, just
   // re-bucketed by date instead of by vendor/panelist, so the chart can
@@ -709,7 +723,10 @@ export default function VendorAnalyticsPage() {
         </span>
         <span className="text-brand-300">·</span>
         <span className="text-sm font-semibold text-gray-700">
-          {range.from === range.to ? formatRangeDate(range.from) : `${formatRangeDate(range.from)} – ${formatRangeDate(range.to)}`}
+          {(() => {
+            const r = overallDisplayRange || range;
+            return r.from === r.to ? formatRangeDate(r.from) : `${formatRangeDate(r.from)} – ${formatRangeDate(r.to)}`;
+          })()}
         </span>
       </div>
 
