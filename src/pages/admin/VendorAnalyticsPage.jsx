@@ -228,6 +228,7 @@ export default function VendorAnalyticsPage() {
   const [showGraph, setShowGraph] = useState(true);
   const [showTable, setShowTable] = useState(true);
   const [monthGranularity, setMonthGranularity]  = useState("week"); // week | day
+  const [overallGranularity, setOverallGranularity] = useState("quarter"); // year | quarter | month
 
   const periodRange = period === "day" ? dayRange(dayOffset)
     : period === "week" ? weekRange(weekOffset)
@@ -438,6 +439,32 @@ export default function VendorAnalyticsPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period, range.from, range.to, monthGranularity, interviewsByDate]);
+  // Overall has no fixed date range to enumerate (it spans everything,
+  // 2000-2099) — buckets are built from whatever scheduledDates actually
+  // exist in `filtered` instead, grouped by calendar year/quarter/month and
+  // sorted chronologically by that same key.
+  const overallChartData = useMemo(() => {
+    if (period !== "overall") return [];
+    const keyAndLabelOf = (d) => {
+      if (overallGranularity === "year") return { key: String(d.getFullYear()), label: String(d.getFullYear()) };
+      if (overallGranularity === "quarter") {
+        const q = Math.floor(d.getMonth() / 3) + 1;
+        return { key: `${d.getFullYear()}-Q${q}`, label: `Q${q} ${d.getFullYear()}` };
+      }
+      return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, label: d.toLocaleDateString("en-GB", { month: "short", year: "2-digit" }) };
+    };
+    const buckets = new Map(); // sortKey -> { label, list }
+    filtered.forEach(iv => {
+      if (!iv.scheduledDate) return;
+      const { key, label } = keyAndLabelOf(parseLocalIso(iv.scheduledDate));
+      if (!buckets.has(key)) buckets.set(key, { label, list: [] });
+      buckets.get(key).list.push(iv);
+    });
+    return [...buckets.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([, b]) => bucketLabel(b.list, b.label));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [period, overallGranularity, filtered]);
 
   // Distinct interviewers who actually had at least one interview in range
   // — "capacity" (Total Panelists, from the users collection) vs. "who
@@ -727,7 +754,10 @@ export default function VendorAnalyticsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 mb-1">
             <div>
               <h2 className="text-sm font-bold text-gray-900">
-                {period === "day" ? "Today's breakdown" : period === "week" ? "This period, by day" : period === "month" ? "This period, by " + (monthGranularity === "week" ? "week" : "day") : "All time"}
+                {period === "day" ? "Today's breakdown"
+                  : period === "week" ? "This period, by day"
+                  : period === "month" ? "This period, by " + (monthGranularity === "week" ? "week" : "day")
+                  : "All time, by " + overallGranularity}
               </h2>
               <p className="text-xs text-gray-400 mt-0.5">Completed, Cancelled, Rescheduled and No-Show — same totals as the KPI cards above, just plotted {period === "day" ? "side by side" : "over time"}.</p>
             </div>
@@ -743,15 +773,23 @@ export default function VendorAnalyticsPage() {
                 ))}
               </div>
             )}
+            {period === "overall" && (
+              <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-full w-fit flex-shrink-0">
+                {[["year", "Yearly"], ["quarter", "Quarterly"], ["month", "Monthly"]].map(([id, label]) => (
+                  <button key={id} onClick={() => setOverallGranularity(id)}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-full whitespace-nowrap transition-colors ${
+                      overallGranularity === id ? "bg-white text-brand-600 shadow-card" : "text-gray-500 hover:text-gray-700"
+                    }`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          {period === "overall" ? (
-            <p className="text-sm text-gray-400 py-16 text-center">
-              Overall has no single time axis to plot — pick Day, Weekly or Monthly to see a trend.
-            </p>
-          ) : period === "day" ? (
+          {period === "day" ? (
             <DaySnapshotChart totals={totals} />
           ) : (
-            <SeriesTrendChart data={period === "week" ? weekChartData : monthChartData} />
+            <SeriesTrendChart data={period === "week" ? weekChartData : period === "month" ? monthChartData : overallChartData} />
           )}
         </div>
       )}
