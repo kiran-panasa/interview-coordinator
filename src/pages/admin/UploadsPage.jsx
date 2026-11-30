@@ -90,7 +90,7 @@ export default function UploadsPage() {
   const templatesById = new Map(templates.map(t => [t.id, t]));
 
   const [activeProgram, setActiveProgram] = useState("all");
-  const [granularity, setGranularity] = useState("day"); // "day" | "month"
+  const [granularity, setGranularity] = useState("month"); // "day" | "month"
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [groups, setGroups] = useState([]);
