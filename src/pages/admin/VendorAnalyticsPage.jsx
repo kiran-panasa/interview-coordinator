@@ -229,6 +229,7 @@ export default function VendorAnalyticsPage() {
   const [showTable, setShowTable] = useState(true);
   const [monthGranularity, setMonthGranularity]  = useState("week"); // week | day
   const [overallGranularity, setOverallGranularity] = useState("quarter"); // year | quarter | month
+  const [overallYear, setOverallYear] = useState(() => new Date().getFullYear());
 
   const periodRange = period === "day" ? dayRange(dayOffset)
     : period === "week" ? weekRange(weekOffset)
@@ -474,22 +475,23 @@ export default function VendorAnalyticsPage() {
     const today = new Date();
 
     if (overallGranularity === "year") {
-      // Years aren't capped to a fixed count of 6 like quarter/month below —
-      // a coarse unit like "year" reads fine spanning the real history as
-      // whole, so this just runs from the earliest actual data's year
-      // through the current year (never past it), filling any gap year
-      // with zero rather than skipping it.
-      const dataYears = filtered.map(iv => iv.scheduledDate ? parseLocalIso(iv.scheduledDate).getFullYear() : null).filter(Boolean);
-      const startYear = Math.min(today.getFullYear(), ...(dataYears.length ? dataYears : [today.getFullYear()]));
-      const years = [];
-      for (let y = startYear; y <= today.getFullYear(); y++) years.push(y);
-      const buckets = new Map(years.map(y => [y, []]));
+      // One YEAR at a time (picked from the dropdown next to this toggle),
+      // broken down by its own 12 months — rather than ever cramming
+      // multiple years into one comparison chart, which only gets more
+      // cluttered as more years accumulate. Mirrors Monthly's own "pick a
+      // specific one, see it broken down further" shape.
+      const months = [];
+      for (let m = 0; m < 12; m++) months.push(new Date(overallYear, m, 1));
+      const keyOf = (d) => `${d.getFullYear()}-${d.getMonth()}`;
+      const labelOf = (d) => d.toLocaleDateString("en-GB", { month: "short" });
+      const buckets = new Map(months.map(d => [keyOf(d), []]));
       filtered.forEach(iv => {
         if (!iv.scheduledDate) return;
-        const y = parseLocalIso(iv.scheduledDate).getFullYear();
-        if (buckets.has(y)) buckets.get(y).push(iv);
+        const d = parseLocalIso(iv.scheduledDate);
+        const key = keyOf(d);
+        if (buckets.has(key)) buckets.get(key).push(iv);
       });
-      return years.map(y => bucketLabel(buckets.get(y), String(y)));
+      return months.map(d => bucketLabel(buckets.get(keyOf(d)), labelOf(d)));
     }
 
     if (overallGranularity === "quarter") {
@@ -531,7 +533,18 @@ export default function VendorAnalyticsPage() {
     });
     return months.map(d => bucketLabel(buckets.get(keyOf(d)), labelOf(d)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, overallGranularity, filtered]);
+  }, [period, overallGranularity, overallYear, filtered]);
+
+  // Dropdown options for Yearly — every year that actually has data, plus
+  // the current year always included (so the dropdown is never empty
+  // before any data exists for it), newest first.
+  const availableOverallYears = useMemo(() => {
+    const years = new Set(
+      filtered.map(iv => (iv.scheduledDate ? parseLocalIso(iv.scheduledDate).getFullYear() : null)).filter(Boolean)
+    );
+    years.add(new Date().getFullYear());
+    return [...years].sort((a, b) => b - a);
+  }, [filtered]);
 
   // Distinct interviewers who actually had at least one interview in range
   // — "capacity" (Total Panelists, from the users collection) vs. "who
@@ -827,6 +840,7 @@ export default function VendorAnalyticsPage() {
                 {period === "day" ? "Today's breakdown"
                   : period === "week" ? "This period, by day"
                   : period === "month" ? "This period, by " + (monthGranularity === "week" ? "week" : "day")
+                  : overallGranularity === "year" ? `${overallYear}, by month`
                   : "All time, by " + overallGranularity}
               </h2>
               <p className="text-xs text-gray-400 mt-0.5">Completed, Cancelled, Rescheduled and No-Show — same totals as the KPI cards above, just plotted {period === "day" ? "side by side" : "over time"}.</p>
@@ -844,15 +858,27 @@ export default function VendorAnalyticsPage() {
               </div>
             )}
             {period === "overall" && (
-              <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-full w-fit flex-shrink-0">
-                {[["year", "Yearly"], ["quarter", "Quarterly"], ["month", "Monthly"]].map(([id, label]) => (
-                  <button key={id} onClick={() => setOverallGranularity(id)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-full whitespace-nowrap transition-colors ${
-                      overallGranularity === id ? "bg-white text-brand-600 shadow-card" : "text-gray-500 hover:text-gray-700"
-                    }`}>
-                    {label}
-                  </button>
-                ))}
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {/* Picks which single year Yearly shows (broken down by its
+                   own 12 months below) — only shown for that granularity;
+                   Quarterly/Monthly's own windows are always relative to
+                   today, with no year to pick. */}
+                {overallGranularity === "year" && (
+                  <select value={overallYear} onChange={e => setOverallYear(Number(e.target.value))}
+                    className="text-xs font-semibold rounded-full px-3 py-1.5 border border-gray-200 bg-white text-gray-600 cursor-pointer focus:outline-none focus:ring-1 focus:ring-brand-400">
+                    {availableOverallYears.map(y => <option key={y} value={y}>{y}</option>)}
+                  </select>
+                )}
+                <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-full w-fit">
+                  {[["year", "Yearly"], ["quarter", "Quarterly"], ["month", "Monthly"]].map(([id, label]) => (
+                    <button key={id} onClick={() => setOverallGranularity(id)}
+                      className={`px-3 py-1.5 text-xs font-semibold rounded-full whitespace-nowrap transition-colors ${
+                        overallGranularity === id ? "bg-white text-brand-600 shadow-card" : "text-gray-500 hover:text-gray-700"
+                      }`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
