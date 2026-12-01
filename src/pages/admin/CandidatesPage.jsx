@@ -279,6 +279,13 @@ export default function CandidatesPage() {
   // `enabled` param.
   const needsFullList = showArchived || activeProgram === "unassigned" || search.trim() !== "" || showCSV
     || filterTemplateIds.length > 0 || filterStatuses.length > 0 || !!filterDateFrom || !!filterDateTo;
+  // Narrower than needsFullList (excludes the Archived/Unassigned toggles,
+  // which have their own count already shown) — true only when a
+  // Search/Template/Status/Date filter is actually narrowing the result,
+  // which is exactly when candTotal (below) is both valid (needsFullList
+  // guarantees the full list got fetched) and the number worth showing
+  // instead of the global "N active" header count.
+  const hasActiveFilter = search.trim() !== "" || filterTemplateIds.length > 0 || filterStatuses.length > 0 || !!filterDateFrom || !!filterDateTo;
   const { data: candidates = [], isLoading } = useCandidates(needsFullList);
   const programIds = useMemo(() => programs.map(p => p.id), [programs]);
   const { data: counts } = useCandidateCounts(programIds);
@@ -1076,7 +1083,9 @@ export default function CandidatesPage() {
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight">Candidates</h1>
           <p className="text-sm text-gray-500 mt-1">
-            {counts ? `${counts.total - counts.archived} active` : "…"}{archivedCount > 0 && ` · ${archivedCount} archived`}
+            {hasActiveFilter
+              ? `${candTotal} matching filters`
+              : <>{counts ? `${counts.total - counts.archived} active` : "…"}{archivedCount > 0 && ` · ${archivedCount} archived`}</>}
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
