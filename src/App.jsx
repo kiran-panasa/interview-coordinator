@@ -21,7 +21,6 @@ const AdminLayout        = lazy(() => import("./components/AdminLayout"));
 const AdminDashboard     = lazy(() => import("./pages/admin/Dashboard"));
 const InterviewsPage     = lazy(() => import("./pages/admin/InterviewsPage"));
 const CandidatesPage     = lazy(() => import("./pages/admin/CandidatesPage"));
-const UploadsPage        = lazy(() => import("./pages/admin/UploadsPage"));
 const InterviewersPage   = lazy(() => import("./pages/admin/InterviewersPage"));
 const TemplatesPage      = lazy(() => import("./pages/admin/TemplatesPage"));
 const SettingsPage       = lazy(() => import("./pages/admin/SettingsPage"));
@@ -148,10 +147,6 @@ function AppRoutes() {
           <Route path="dashboard"   element={<AdminDashboard />} />
           <Route path="interviews"  element={<InterviewsPage />} />
           <Route path="candidates"  element={<CandidatesPage />} />
-          {/* Reachable only via the "Uploads" button on the Candidates
-             toolbar (not its own sidebar nav item) -- a real page/route
-             instead of a modal, with its own Program-tab selector. */}
-          <Route path="uploads"     element={<UploadsPage />} />
           <Route path="interviewers" element={<InterviewersPage />} />
           <Route path="templates"   element={<TemplatesPage />} />
           <Route path="settings"    element={<SettingsPage />} />

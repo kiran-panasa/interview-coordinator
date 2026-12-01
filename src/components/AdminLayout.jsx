@@ -12,13 +12,12 @@ import ErrorBoundary from "./ErrorBoundary";
 import { ROLE_LABELS } from "../constants/roles";
 import {
   LayoutDashboard, Users, UserCog, FileText, Bell, Inbox,
-  CalendarClock, HelpCircle, Settings, Info, LogOut, CalendarCheck2, BarChart3, Building2, Menu, X, PieChart, CalendarDays,
+  CalendarClock, HelpCircle, Settings, Info, LogOut, CalendarCheck2, BarChart3, Building2, Menu, X, PieChart,
 } from "lucide-react";
 
 const ALL_NAV = [
   { to: "/admin/dashboard",    label: "Dashboard",           roles: ["admin"],                                        icon: LayoutDashboard },
   { to: "/admin/candidates",   label: "Candidates",          roles: ["admin"],                                        icon: Users },
-  { to: "/admin/uploads",      label: "Uploads",             roles: ["admin"],                                        icon: CalendarDays },
   { to: "/admin/interviewers", label: "Interviewers",        roles: ["admin"],                                        icon: UserCog },
   { to: "/admin/templates",    label: "Interview Templates", roles: ["admin", "content_team", "interviewer_content"], icon: FileText },
   { to: "/admin/inbound",      label: "Inbound",             roles: ["admin"],                                        icon: Inbox },

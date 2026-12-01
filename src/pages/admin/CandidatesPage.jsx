@@ -1,10 +1,9 @@
 import { useState, useRef, useMemo, useCallback, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import { motion } from "framer-motion";
 import {
   Search, Plus, Upload, UploadCloud, Users, Archive,
-  FileSpreadsheet, FileText, AlertTriangle, AlertCircle, Download, CalendarDays,
+  FileSpreadsheet, FileText, AlertTriangle, AlertCircle, Download, LayoutGrid, CalendarDays as UploadsIcon,
 } from "lucide-react";
 import { useAuth } from "../../AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
@@ -31,6 +30,7 @@ import AttemptOverridesModal from "../../features/candidates/AttemptOverridesMod
 import CandidateHistoryModal from "../../features/candidates/CandidateHistoryModal";
 import { getCandidateProgramIds, candidateHasProgram } from "../../utils/candidatePrograms";
 import { timelineDetail, buildCandidateTimeline } from "../../utils/candidateTimeline";
+import UploadsTab from "./UploadsPage";
 
 const fadeUp = {
   hidden:  { opacity: 0, y: 12 },
@@ -229,10 +229,13 @@ function downloadSampleExcel(templates = [], programs = []) {
 
 export default function CandidatesPage() {
   const { currentUser } = useAuth();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: programs   = [] } = usePrograms();
   const { data: templates  = [] } = useTemplates();
+  // "all" = the main candidate table below; "uploads" = UploadsTab, same
+  // pill-switcher pattern as Templates' Lifecycle/Audit Rubrics tabs
+  // (one page, not a separate sidebar nav item or route).
+  const [pageView, setPageView] = useState("all");
   const [activeProgram,  setActiveProgram]  = useState("all");
   const [search,         setSearch]         = useState("");
   const [showArchived,   setShowArchived]   = useState(false);
@@ -1091,6 +1094,27 @@ export default function CandidatesPage() {
         </div>
       </motion.div>
 
+      {/* ── Page view toggle: candidate list vs. Uploads (same pill
+         pattern as Interview Templates' Lifecycle/Audit Rubrics tabs) ── */}
+      <motion.div
+        initial="hidden" animate="visible" variants={fadeUp} custom={0.5}
+        className="flex gap-1 bg-gray-100 p-1.5 rounded-full w-fit max-w-full mb-6 overflow-x-auto scrollbar-thin"
+      >
+        {[["all", "Candidates", LayoutGrid], ["uploads", "Uploads", UploadsIcon]].map(([id, label, Icon]) => (
+          <button key={id} onClick={() => setPageView(id)}
+            className={`flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-full whitespace-nowrap flex-shrink-0 transition-colors ${
+              pageView === id ? "bg-white text-brand-600 shadow-card" : "text-gray-500 hover:text-gray-700"
+            }`}>
+            <Icon className="w-4 h-4" />
+            {label}
+          </button>
+        ))}
+      </motion.div>
+
+      {pageView === "uploads" ? (
+        <UploadsTab />
+      ) : (
+      <>
       {/* ── Program Tabs ── */}
       {programs.length > 0 && (
         <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={1} className="flex border-b border-gray-200 mb-5 overflow-x-auto scrollbar-thin">
@@ -1210,11 +1234,6 @@ export default function CandidatesPage() {
           title="Full interview history (every attempt, not just the latest) for whichever candidates match the current filters"
           className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
           <Download className="w-3.5 h-3.5" /> {downloadingHistory ? "Preparing…" : "Download History"}
-        </button>
-        <button onClick={() => navigate("/admin/uploads")}
-          title="Candidates grouped by the date they were added — single adds and CSV imports alike"
-          className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition-colors">
-          <CalendarDays className="w-3.5 h-3.5" /> Uploads
         </button>
       </motion.div>
 
@@ -1477,6 +1496,8 @@ export default function CandidatesPage() {
           </span>
         ))}
       </div>
+      </>
+      )}
 
       {/* Add / Edit modal */}
       <Modal open={showModal} onClose={() => setShowModal(false)} title={editTarget ? "Edit Candidate" : "Add Candidate"} wide>

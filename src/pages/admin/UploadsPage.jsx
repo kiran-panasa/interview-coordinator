@@ -79,12 +79,12 @@ function groupByUploadMonth(candidates) {
 // rare) is appended after, still only when it actually occurred.
 const BREAKDOWN_ORDER = ["scheduled", "completed", "cancelled", "no_show", "not_started"];
 
-// Its own standalone page (reachable only via the "Uploads" button on the
-// Candidates page toolbar, not a separate sidebar nav item) rather than a
-// modal — a full Program-tab selector of its own, same as Candidates'
-// own tabs, instead of silently inheriting whatever tab Candidates
-// happened to be on when it was opened.
-export default function UploadsPage() {
+// A sub-tab of the Candidates page (same pattern as Templates' Lifecycle/
+// Audit Rubrics tabs — one page, a pill switcher, not a separate sidebar
+// nav item or route) rather than a modal — its own Program-tab selector,
+// same as Candidates' own tabs, instead of silently inheriting whatever
+// tab Candidates happened to be on when it was opened.
+export default function UploadsTab() {
   const { data: programs  = [] } = usePrograms();
   const { data: templates = [] } = useTemplates();
   const templatesById = new Map(templates.map(t => [t.id, t]));
@@ -167,15 +167,13 @@ export default function UploadsPage() {
   };
 
   return (
-    <div className="p-4 sm:p-6 md:p-8">
-      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="mb-6">
-        <h1 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
-          <CalendarDays className="w-5 h-5 text-brand-500" /> Uploads
-        </h1>
-        <p className="text-sm text-gray-500 mt-1">
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-sm font-bold text-gray-900">Uploads</h2>
+        <p className="text-xs text-gray-500 mt-1">
           Candidates grouped by the date they were added — a single Add Candidate or a bulk CSV import alike.
         </p>
-      </motion.div>
+      </div>
 
       {programs.length > 0 && (
         <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={1} className="flex border-b border-gray-200 mb-5 overflow-x-auto scrollbar-thin">
