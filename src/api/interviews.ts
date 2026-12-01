@@ -58,6 +58,24 @@ export async function getInterviewsForVendor(vendorId: string): Promise<Intervie
   return docs.sort((a, b) => (b.scheduledDate || "").localeCompare(a.scheduledDate || ""));
 }
 
+// The "No Vendor" pseudo-dashboard's own data source (Admin -> Vendor
+// Dashboards) — there's no real vendorId to query by for an interviewer
+// with none set, and "field is missing" isn't a queryable Firestore
+// condition, so this chunks by the actual interviewerIds instead (same
+// 30-per-`in`-clause pattern as getInterviewsForTemplates), bounded by how
+// many vendor-less interviewers there are, not by the whole collection.
+export async function getInterviewsForInterviewers(interviewerIds: string[]): Promise<Interview[]> {
+  const ids = [...new Set(interviewerIds)].filter(Boolean);
+  if (ids.length === 0) return [];
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 30) chunks.push(ids.slice(i, i + 30));
+  const results = await Promise.all(chunks.map(chunk =>
+    getDocs(query(collection(db, "interviews"), where("interviewerId", "in", chunk)))
+  ));
+  const docs = results.flatMap(snap => snap.docs.map(d => ({ id: d.id, ...d.data() } as Interview)));
+  return docs.sort((a, b) => (b.scheduledDate || "").localeCompare(a.scheduledDate || ""));
+}
+
 export async function getInterview(id: string): Promise<Interview | null> {
   const snap = await getDoc(doc(db, "interviews", id));
   return snap.exists() ? { id: snap.id, ...snap.data() } as Interview : null;

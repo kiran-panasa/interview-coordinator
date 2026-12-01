@@ -27,6 +27,19 @@ export async function getVendorInterviewers(vendorId: string): Promise<User[]> {
   return snap.docs.map(d => ({ id: d.id, ...d.data() } as User));
 }
 
+// The "No Vendor" pseudo-dashboard's own roster — active interviewers with
+// no vendorId set at all. A missing field isn't a queryable Firestore
+// condition (there's no real vendorId to equality-match), and the users
+// collection is small enough that a full read + client-side filter (same
+// role/status check Interviewers' own "No Vendor" filter and
+// VendorDirectoryPage's per-vendor panelist counts already use) is cheap.
+export async function getInterviewersWithoutVendor(): Promise<User[]> {
+  const snap = await getDocs(collection(db, "users"));
+  return snap.docs
+    .map(d => ({ id: d.id, ...d.data() } as User))
+    .filter(u => (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active" && !u.vendorId);
+}
+
 export function subscribeToVendors(callback: (vendors: Vendor[]) => void): () => void {
   return onSnapshot(
     query(collection(db, "vendors"), orderBy("name")),

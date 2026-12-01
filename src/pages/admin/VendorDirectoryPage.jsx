@@ -1,8 +1,12 @@
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Building2, Search, ExternalLink, Users } from "lucide-react";
+import { Building2, Search, ExternalLink, Users, UserX } from "lucide-react";
 import { useVendors, useUsers } from "../../hooks/queries";
 import { Skeleton } from "../../components/Skeleton";
+
+// Reserved pseudo-vendor-id for "every active interviewer with no vendor
+// set at all" — see the matching constant in VendorDashboardPage.jsx.
+const NO_VENDOR_ID = "__none__";
 
 // A colored initial avatar per vendor — same deterministic hash-based
 // pattern used for vendor/panelist rows on the Analytics page, so a
@@ -52,6 +56,12 @@ export default function VendorDirectoryPage() {
     });
     return m;
   }, [usersAll]);
+  // Same role/status check as above, inverted on vendorId — active
+  // interviewers not grouped under any vendor at all, same set the
+  // Interviewers page's own "No Vendor" filter surfaces.
+  const noVendorCount = useMemo(() => usersAll.filter(u =>
+    (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active" && !u.vendorId
+  ).length, [usersAll]);
 
   const filteredVendors = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -89,18 +99,47 @@ export default function VendorDirectoryPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-28 w-full rounded-[1.75rem]" />)}
         </div>
-      ) : filteredVendors.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 gap-2 bg-white rounded-[1.75rem] border border-gray-100 shadow-soft">
-          <Building2 className="w-10 h-10 text-gray-200" strokeWidth={1.5} />
-          <p className="text-sm text-gray-400">
-            {search ? `No vendor matches "${search}".` : "No vendors added yet — add one under Settings → General."}
-          </p>
-        </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {/* Not a real vendor — always shown first, unaffected by the
+             search box above, so there's always a way to see the
+             interviewers nobody's grouped under a vendor yet (same set the
+             Interviewers page's own "No Vendor" filter surfaces). */}
+          <motion.button
+            custom={0} initial="hidden" animate="visible" variants={fadeUp}
+            onClick={() => openVendor(NO_VENDOR_ID)}
+            className="text-left bg-white rounded-[1.75rem] border border-dashed border-gray-200 shadow-soft hover:shadow-card hover:-translate-y-0.5 transition-all p-5 group"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 bg-gray-100 text-gray-500">
+                  <UserX className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-bold text-gray-900 truncate">No Vendor</p>
+                  <p className="text-xs text-gray-400 flex items-center gap-1 mt-0.5">
+                    <Users className="w-3 h-3 flex-shrink-0" />
+                    {noVendorCount} active panelist{noVendorCount === 1 ? "" : "s"}
+                  </p>
+                </div>
+              </div>
+              <ExternalLink className="w-4 h-4 text-gray-300 group-hover:text-brand-500 flex-shrink-0 transition-colors" />
+            </div>
+            <span className="inline-flex items-center justify-center w-full mt-4 py-2 rounded-full text-xs font-bold bg-gray-100 text-gray-600 group-hover:bg-gray-200 transition-colors">
+              Open Dashboard
+            </span>
+          </motion.button>
+          {filteredVendors.length === 0 && (
+            <div className="sm:col-span-2 lg:col-span-2 flex flex-col items-center justify-center py-10 gap-2 bg-white rounded-[1.75rem] border border-gray-100 shadow-soft">
+              <Building2 className="w-8 h-8 text-gray-200" strokeWidth={1.5} />
+              <p className="text-sm text-gray-400 text-center px-4">
+                {search ? `No vendor matches "${search}".` : "No vendors added yet — add one under Settings → General."}
+              </p>
+            </div>
+          )}
           {filteredVendors.map((v, i) => (
             <motion.button
-              key={v.id} custom={i} initial="hidden" animate="visible" variants={fadeUp}
+              key={v.id} custom={i + 1} initial="hidden" animate="visible" variants={fadeUp}
               onClick={() => openVendor(v.id)}
               className="text-left bg-white rounded-[1.75rem] border border-gray-100 shadow-soft hover:shadow-card hover:-translate-y-0.5 transition-all p-5 group"
             >

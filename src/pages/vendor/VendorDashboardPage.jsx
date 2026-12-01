@@ -7,8 +7,8 @@ import {
   LayoutGrid, Users, CalendarRange, LogOut, Loader2, Building2, Search, Trophy, Download, RefreshCw, Menu, X,
 } from "lucide-react";
 import { formatDate, formatDateLong, formatTimeLabel } from "../../utils/dates";
-import { getVendor, getVendorInterviewers } from "../../api/vendors";
-import { getInterviewsForVendor } from "../../api/interviews";
+import { getVendor, getVendorInterviewers, getInterviewersWithoutVendor } from "../../api/vendors";
+import { getInterviewsForVendor, getInterviewsForInterviewers } from "../../api/interviews";
 import { getSlotsForInterviewers } from "../../api/availability";
 import { getSkills } from "../../api/skills";
 import { getPrograms } from "../../api/programs";
@@ -38,6 +38,12 @@ function Card({ children, className = "" }) {
 // "uncategorized" interviews, so the two could never be reconciled by
 // summing programs.
 const UNASSIGNED_PROGRAM_ID = "__unassigned__";
+
+// Reserved pseudo-vendor-id for "every active interviewer with no vendor
+// set at all" — opened from VendorDirectoryPage's own "No Vendor" card at
+// /admin/vendor-view/__none__, admin-browsing only (never a real vendor
+// contact's own vendorContactFor, which is always a real vendors/{id}).
+const NO_VENDOR_ID = "__none__";
 
 function todayIso() { return new Date().toISOString().slice(0, 10); }
 function inDays(n) {
@@ -152,16 +158,22 @@ export default function VendorDashboardPage() {
   // or visibility — cheap enough for how rarely a vendor contact actually
   // triggers it, and removes the "did I just leave this open too long"
   // guesswork from a count mismatch.
+  const isNoVendor = vendorId === NO_VENDOR_ID;
   const loadData = async () => {
     if (!vendorId) { setLoading(false); return; }
-    const [v, ivrs, ivs, sk, progs, tmpls] = await Promise.all([
-      getVendor(vendorId),
-      getVendorInterviewers(vendorId),
-      getInterviewsForVendor(vendorId),
+    // "No Vendor" has no real vendors/{id} doc and no vendorId to query
+    // interviews by directly — getInterviewersWithoutVendor finds the
+    // roster first (small collection, cheap), then
+    // getInterviewsForInterviewers fetches their interviews by interviewerId
+    // instead of by vendorId. See both functions' own comments.
+    const [v, ivrs, sk, progs, tmpls] = await Promise.all([
+      isNoVendor ? Promise.resolve({ id: NO_VENDOR_ID, name: "No Vendor" }) : getVendor(vendorId),
+      isNoVendor ? getInterviewersWithoutVendor() : getVendorInterviewers(vendorId),
       getSkills().catch(() => []),
       getPrograms().catch(() => []),
       getTemplates().catch(() => []),
     ]);
+    const ivs = isNoVendor ? await getInterviewsForInterviewers(ivrs.map(i => i.id)) : await getInterviewsForVendor(vendorId);
     setVendor(v);
     setInterviewers(ivrs);
     setInterviews(ivs);
