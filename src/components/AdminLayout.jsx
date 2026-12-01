@@ -12,7 +12,7 @@ import ErrorBoundary from "./ErrorBoundary";
 import { ROLE_LABELS } from "../constants/roles";
 import {
   LayoutDashboard, Users, UserCog, FileText, Bell, Inbox,
-  CalendarClock, HelpCircle, Settings, Info, LogOut, CalendarCheck2, BarChart3, Building2, Menu, X, PieChart,
+  CalendarClock, HelpCircle, Settings, Info, LogOut, BarChart3, Building2, Menu, X, PieChart,
 } from "lucide-react";
 
 const ALL_NAV = [
@@ -97,9 +97,7 @@ export default function AdminLayout() {
         <button onClick={() => setMobileNavOpen(true)} className="p-1.5 -ml-1.5 text-gray-500 hover:text-gray-700">
           <Menu className="w-5 h-5" />
         </button>
-        <div className="w-6 h-6 bg-gradient-to-br from-brand-600 to-brand-700 rounded-lg flex items-center justify-center flex-shrink-0">
-          <CalendarCheck2 className="w-3 h-3 text-white" strokeWidth={2.2} />
-        </div>
+        <img src="/nxtwave-logo.png" alt="NxtWave" className="w-6 h-6 rounded-full object-contain bg-white border border-gray-200 flex-shrink-0 p-0.5" />
         <p className="text-sm font-bold text-gray-900 tracking-tight">Interview Coordinator</p>
       </div>
 
@@ -114,9 +112,7 @@ export default function AdminLayout() {
         <div className="px-5 py-5 border-b border-gray-100">
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 bg-gradient-to-br from-brand-600 to-brand-700 rounded-xl flex items-center justify-center flex-shrink-0 shadow-soft">
-                <CalendarCheck2 className="w-4 h-4 text-white" strokeWidth={2.2} />
-              </div>
+              <img src="/nxtwave-logo.png" alt="NxtWave" className="w-8 h-8 rounded-full object-contain bg-white border border-gray-200 flex-shrink-0 shadow-soft p-1" />
               <div className="min-w-0">
                 <p className="text-sm font-bold text-gray-900 leading-tight tracking-tight">Interview</p>
                 <p className="text-xs text-brand-600 font-semibold leading-tight">Coordinator</p>
