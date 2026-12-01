@@ -384,6 +384,13 @@ export default function UploadsTab() {
                                     className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${STATUS_STYLES[s.status] || "bg-gray-50 text-gray-500 ring-gray-200"}`}
                                     title={s.templateName}>
                                     {s.templateName}: {STATUS_LABELS[s.status] || s.status}
+                                    {/* The status shown is only the LATEST attempt — e.g.
+                                       "Scheduled" for a 2nd attempt hides that attempt 1
+                                       was already Completed. This surfaces that instead of
+                                       leaving it to a candidate's full History. */}
+                                    {s.attemptsUsed > 0 && s.status !== "completed" && (
+                                      <span className="opacity-70">· {s.attemptsUsed} completed</span>
+                                    )}
                                     {s.blocked && <span className="text-rose-600">· Blocked</span>}
                                   </span>
                                 ))}
