@@ -1206,14 +1206,14 @@ export default function CandidatesPage() {
         </motion.div>
       )}
 
-      <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={2} className="flex items-center gap-3 mb-5 flex-wrap">
-        <div className="relative w-full max-w-sm">
+      <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={2} className="flex items-center gap-3 mb-5 flex-nowrap overflow-x-auto scrollbar-thin pb-1">
+        <div className="relative w-full max-w-sm flex-shrink-0">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input type="text" placeholder="Search by name, UID, or email…" value={search}
             onChange={e => setSearch(e.target.value)}
             className="w-full border border-gray-200 rounded-full pl-9 pr-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-colors" />
         </div>
-        <div className="w-52">
+        <div className="w-52 flex-shrink-0">
           <SkillsSelect
             skills={templateOptionsForTab.map(t => ({ id: t.id, name: t.name }))}
             value={filterTemplateIds}
@@ -1222,7 +1222,7 @@ export default function CandidatesPage() {
             searchPlaceholder="Search templates…"
           />
         </div>
-        <div className="w-56">
+        <div className="w-56 flex-shrink-0">
           <SkillsSelect
             skills={[
               // "dropped_off" deliberately left out here — it's always (or
@@ -1255,7 +1255,7 @@ export default function CandidatesPage() {
         {/* Date Added — candidate.createdAt, i.e. when the record itself
            was added/imported, not any interview date. Lets an admin pull
            up just the batch from one CSV upload and check its statuses. */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-shrink-0">
           <DatePicker value={filterDateFrom} onChange={e => { setFilterDateFrom(e.target.value); setCandPage(1); }}
             placeholder="Added from"
             className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 bg-white" />
