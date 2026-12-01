@@ -79,6 +79,22 @@ function groupByUploadMonth(candidates) {
 // rare) is appended after, still only when it actually occurred.
 const BREAKDOWN_ORDER = ["scheduled", "completed", "cancelled", "no_show", "not_started"];
 
+// Same color family as the Candidates page's own Status legend
+// (STATUS_DOT_COLORS there) — reused here as text/header colors instead of
+// a dot, so the By Template table's numbers read at a glance instead of as
+// a wall of plain black digits.
+const STATUS_TEXT_COLORS = {
+  not_started:          "text-gray-400",
+  pending_acceptance:   "text-amber-600",
+  scheduled:            "text-blue-600",
+  completed:            "text-emerald-600",
+  partially_completed:  "text-amber-600",
+  cancelled:            "text-gray-500",
+  declined:             "text-red-600",
+  no_show:              "text-orange-600",
+  dropped_off:          "text-rose-600",
+};
+
 // A sub-tab of the Candidates page (same pattern as Templates' Lifecycle/
 // Audit Rubrics tabs — one page, a pill switcher, not a separate sidebar
 // nav item or route) rather than a modal — its own Program-tab selector,
@@ -323,10 +339,10 @@ export default function UploadsTab() {
                             <div className="bg-white rounded-xl border border-gray-100 overflow-x-auto">
                               <table className="w-full text-xs">
                                 <thead>
-                                  <tr className="border-b border-gray-100">
+                                  <tr className="border-b-2 border-gray-100">
                                     <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">Template</th>
                                     {tb.columns.map(status => (
-                                      <th key={status} className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">
+                                      <th key={status} className={`text-right font-bold uppercase tracking-wide px-3 py-2 whitespace-nowrap ${STATUS_TEXT_COLORS[status] || "text-gray-400"}`}>
                                         {STATUS_LABELS[status] || status}
                                       </th>
                                     ))}
@@ -334,10 +350,13 @@ export default function UploadsTab() {
                                 </thead>
                                 <tbody className="divide-y divide-gray-50">
                                   {tb.rows.map(row => (
-                                    <tr key={row.templateId}>
+                                    <tr key={row.templateId} className="hover:bg-brand-50/60 transition-colors">
                                       <td className="px-3 py-2 font-semibold text-gray-700 whitespace-nowrap">{row.templateName}</td>
                                       {row.values.map((count, i) => (
-                                        <td key={tb.columns[i]} className="px-3 py-2 text-right text-gray-600">{count}</td>
+                                        <td key={tb.columns[i]}
+                                          className={`px-3 py-2 text-right font-semibold ${count > 0 ? (STATUS_TEXT_COLORS[tb.columns[i]] || "text-gray-700") : "text-gray-300"}`}>
+                                          {count}
+                                        </td>
                                       ))}
                                     </tr>
                                   ))}
