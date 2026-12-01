@@ -173,24 +173,42 @@ export default function UploadsTab() {
   // only ever has one current status). Lets an admin see, e.g., "this
   // month's AIML candidates: 12 Scheduled, 3 No Show" instead of only the
   // combined-across-templates row above.
+  //
+  // Returned as a table shape ({columns, rows}) rather than a per-template
+  // chip list — a fixed, shared column order so every row lines up, with
+  // any extra/rare status (declined, dropped_off, partially_completed)
+  // appended only if it actually occurs for at least one template.
+  //
+  // Note on what these counts MEAN: this is each candidate's CURRENT
+  // status for that template — e.g. "Scheduled" means they have an
+  // upcoming interview right now, whenever it's actually dated, not that
+  // the interview itself falls inside this upload month. That's a
+  // different question from the Interviews page's own date-range filter
+  // (which counts by the INTERVIEW's scheduled date) — the two are
+  // expected to disagree, since one is scoped by "when was this candidate
+  // added" and the other by "when is/was this interview happening."
   const templateBreakdownFor = (dateKey) => {
     const m = statusByDate[dateKey];
     if (!m) return null;
     const byTemplate = new Map(); // templateId -> { templateName, counts }
+    const extraStatuses = new Set();
     m.forEach(statuses => {
       statuses.forEach(s => {
         if (!byTemplate.has(s.templateId)) byTemplate.set(s.templateId, { templateName: s.templateName, counts: {} });
         const entry = byTemplate.get(s.templateId);
         entry.counts[s.status] = (entry.counts[s.status] || 0) + 1;
+        if (!BREAKDOWN_ORDER.includes(s.status)) extraStatuses.add(s.status);
       });
     });
-    return [...byTemplate.entries()]
+    if (byTemplate.size === 0) return null;
+    const columns = [...BREAKDOWN_ORDER, ...extraStatuses];
+    const rows = [...byTemplate.entries()]
       .sort(([, a], [, b]) => a.templateName.localeCompare(b.templateName))
-      .map(([templateId, { templateName, counts }]) => {
-        const ordered = BREAKDOWN_ORDER.map(status => [status, counts[status] || 0]);
-        const extra = Object.entries(counts).filter(([status]) => !BREAKDOWN_ORDER.includes(status));
-        return { templateId, templateName, breakdown: [...ordered, ...extra] };
-      });
+      .map(([templateId, { templateName, counts }]) => ({
+        templateId, templateName,
+        values: columns.map(status => counts[status] || 0),
+      }));
+    return { columns, rows };
   };
 
   return (
@@ -292,28 +310,44 @@ export default function UploadsTab() {
                          shows the combined-across-templates breakdown (a
                          candidate counted once per distinct status, so it
                          can't be summed per template); this is the same
-                         counts split out per template instead. */}
+                         counts split out per template instead, as a table
+                         so every template's row lines up under the same
+                         status columns. Counts are each candidate's CURRENT
+                         status, not filtered by when the interview itself
+                         is/was dated — see templateBreakdownFor's comment. */}
                       {(() => {
-                        const templateBreakdown = templateBreakdownFor(date);
-                        return templateBreakdown && templateBreakdown.length > 0 && (
-                          <div className="mb-3 space-y-2">
-                            <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">By Template</p>
-                            {templateBreakdown.map(({ templateId, templateName, breakdown: tb }) => (
-                              <div key={templateId} className="flex flex-wrap items-center gap-2 bg-white rounded-xl px-3 py-2 border border-gray-100">
-                                <span className="text-xs font-semibold text-gray-700 whitespace-nowrap">{templateName}</span>
-                                <span className="flex flex-wrap items-center gap-1.5">
-                                  {tb.map(([status, count]) => (
-                                    <span key={status}
-                                      className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${STATUS_STYLES[status] || "bg-gray-50 text-gray-500 ring-gray-200"}`}>
-                                      {STATUS_LABELS[status] || status} · {count}
-                                    </span>
+                        const tb = templateBreakdownFor(date);
+                        return tb && (
+                          <div className="mb-3">
+                            <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-2">By Template</p>
+                            <div className="bg-white rounded-xl border border-gray-100 overflow-x-auto">
+                              <table className="w-full text-xs">
+                                <thead>
+                                  <tr className="border-b border-gray-100">
+                                    <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">Template</th>
+                                    {tb.columns.map(status => (
+                                      <th key={status} className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">
+                                        {STATUS_LABELS[status] || status}
+                                      </th>
+                                    ))}
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-50">
+                                  {tb.rows.map(row => (
+                                    <tr key={row.templateId}>
+                                      <td className="px-3 py-2 font-semibold text-gray-700 whitespace-nowrap">{row.templateName}</td>
+                                      {row.values.map((count, i) => (
+                                        <td key={tb.columns[i]} className="px-3 py-2 text-right text-gray-600">{count}</td>
+                                      ))}
+                                    </tr>
                                   ))}
-                                </span>
-                              </div>
-                            ))}
+                                </tbody>
+                              </table>
+                            </div>
                           </div>
                         );
                       })()}
+                      <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-2">Candidates</p>
                       <div className="space-y-2 max-h-96 overflow-y-auto">
                         {candidates.map(c => {
                           const statuses = statusByDate[date]?.get(c.id) || [];
