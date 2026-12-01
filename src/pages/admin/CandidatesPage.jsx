@@ -776,6 +776,57 @@ export default function CandidatesPage() {
     });
   }, [filtered, filterStatuses, statusByCandidateId, filterTemplateIds]);
 
+  // Same Search/Template/Date/Status filters as `filtered`/`statusFiltered`
+  // above, but WITHOUT the active-Program-tab restriction — so every tab's
+  // own badge can reflect the filter, not just whichever tab happens to be
+  // selected right now. Without this, applying a Date filter made the
+  // active tab's badge correct while every OTHER tab kept showing its
+  // lifetime total, and switching tabs flipped which one looked "right."
+  const crossProgramFiltered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return workingSet.filter(c => {
+      if (filterTemplateIds.length && !(c.templateIds || []).some(tid => filterTemplateIds.includes(tid))) return false;
+      if (filterDateFrom && (!c.createdAt || c.createdAt < filterDateFrom)) return false;
+      if (filterDateTo && (!c.createdAt || c.createdAt.slice(0, 10) > filterDateTo)) return false;
+      if (q) {
+        return (
+          c.name?.toLowerCase().includes(q) ||
+          c.uid?.toLowerCase().includes(q) ||
+          c.email?.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [workingSet, search, filterTemplateIds, filterDateFrom, filterDateTo]);
+  const crossProgramStatusFiltered = useMemo(() => {
+    if (filterStatuses.length === 0) return crossProgramFiltered;
+    return crossProgramFiltered.filter(c => {
+      if (filterStatuses.includes(NO_TEMPLATE_STATUS) && (c.templateIds || []).length === 0) return true;
+      const statuses = statusByCandidateId.get(c.id);
+      const relevant = filterTemplateIds.length ? statuses?.filter(s => filterTemplateIds.includes(s.templateId)) : statuses;
+      return relevant?.some(s =>
+        filterStatuses.includes(s.status)
+        || (filterStatuses.includes(BLOCKED_STATUS) && s.blocked && s.blockKind !== "attempt")
+        || (filterStatuses.includes(CLOSED_STATUS) && s.blocked && s.blockKind === "attempt")
+      );
+    });
+  }, [crossProgramFiltered, filterStatuses, statusByCandidateId, filterTemplateIds]);
+  // Each multi-program candidate counted once per program they're actually
+  // in (same reasoning as tabCounts itself), plus a zero-program bucket for
+  // Unassigned — mirrors tabCounts' shape so the two are interchangeable
+  // wherever a tab badge is rendered.
+  const crossProgramTabCounts = useMemo(() => {
+    const byProgram = {};
+    programs.forEach(p => { byProgram[p.id] = 0; });
+    let unassigned = 0;
+    crossProgramStatusFiltered.forEach(c => {
+      const pids = getCandidateProgramIds(c);
+      if (pids.length === 0) { unassigned++; return; }
+      pids.forEach(pid => { if (pid in byProgram) byProgram[pid]++; });
+    });
+    return { all: crossProgramStatusFiltered.length, unassigned, byProgram };
+  }, [crossProgramStatusFiltered, programs]);
+
   const { paged: pagedCandidates, page: candPage, setPage: setCandPage, totalPages: candTotalPages, total: candTotal, pageSize: candPageSize } = usePagination(statusFiltered, 10);
 
   // Which list actually drives the table: the fully-loaded+filtered list
@@ -805,19 +856,21 @@ export default function CandidatesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rowsKey]);
 
-  // Bulk fetch over the Template/Program/search/Archived-narrowed `filtered`
-  // set (not the whole collection) — runs any time that set is actually
-  // loaded (needsFullList), not just once the Status filter is picked, so
-  // the per-status counts in that dropdown (see statusCounts below) are
-  // ready before the admin even opens it. Skips candidates already covered
-  // by the cheap per-page fetch above. Scales with how many DISTINCT
-  // templates are involved (getInterviewsForTemplates), not with how many
-  // candidates are in `filtered` — so this covers the entire "All" tab
-  // (1800+ candidates) in a handful of queries instead of one per
-  // candidate, with nothing silently skipped.
+  // Bulk fetch over the Archived-narrowed `workingSet` — EVERY program, not
+  // just the active tab's own `filtered` slice — so a Status filter's tab
+  // badges (crossProgramTabCounts above) have real data for every program,
+  // not just whichever tab is currently open. Runs any time that set is
+  // actually loaded (needsFullList), not just once the Status filter is
+  // picked, so the per-status counts in that dropdown (see statusCounts
+  // below) are ready before the admin even opens it. Skips candidates
+  // already covered by the cheap per-page fetch above. Scales with how
+  // many DISTINCT templates are involved (getInterviewsForTemplates), not
+  // with how many candidates are in `workingSet` — so this covers the
+  // entire collection (2900+ candidates) in a handful of queries instead
+  // of one per candidate, with nothing silently skipped.
   useEffect(() => {
     if (!needsFullList) return;
-    const missing = filtered.filter(c => !statusByCandidateId.has(c.id));
+    const missing = workingSet.filter(c => !statusByCandidateId.has(c.id));
     if (!missing.length) return;
     const neededTemplateIds = [...new Set(missing.flatMap(c => c.templateIds || []))];
     if (!neededTemplateIds.length) return;
@@ -838,7 +891,7 @@ export default function CandidatesPage() {
     }).finally(() => { if (!cancelled) setStatusLoading(false); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsFullList, filtered, templatesById]);
+  }, [needsFullList, workingSet, templatesById]);
 
   // Per-status counts for the filter dropdown (e.g. "No Show (12)") — only
   // meaningful once every candidate in `filtered` has status data loaded
@@ -1128,21 +1181,16 @@ export default function CandidatesPage() {
       {programs.length > 0 && (
         <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={1} className="flex border-b border-gray-200 mb-5 overflow-x-auto scrollbar-thin">
           {[
-            { id: "all",        label: "All",        count: tabCounts ? tabCounts.all : "…" },
-            ...programs.map(p => ({ id: p.id, label: p.name, count: tabCounts ? tabCounts.byProgram[p.id] : "…" })),
-            { id: "unassigned", label: "Unassigned", count: tabCounts ? tabCounts.unassigned : "…" },
-          ].map(tab => ({
-            ...tab,
-            // Once a Status/Template/Date filter narrows the active tab's
-            // own list, its badge should track that — not stay frozen at
-            // the whole-tab total while the table below shows far fewer.
-            // A search query bypasses the active tab entirely (see the
-            // `filtered` useMemo's own comment), so it's excluded here —
-            // candTotal wouldn't mean "this tab" while that's active.
-            count: (tab.id === activeProgram && !search.trim() &&
-              (filterTemplateIds.length > 0 || filterStatuses.length > 0 || !!filterDateFrom || !!filterDateTo))
-              ? candTotal : tab.count,
-          })).map(tab => (
+            // Once a Search/Template/Date/Status filter is active, EVERY
+            // tab's badge tracks it (crossProgramTabCounts, computed across
+            // the whole collection) — not just whichever tab happens to be
+            // selected. Previously only the active tab's badge reflected a
+            // filter while every other tab kept showing its lifetime total,
+            // so switching tabs flipped which one looked "right."
+            { id: "all",        label: "All",        count: hasActiveFilter ? crossProgramTabCounts.all               : (tabCounts ? tabCounts.all               : "…") },
+            ...programs.map(p => ({ id: p.id, label: p.name, count: hasActiveFilter ? crossProgramTabCounts.byProgram[p.id] : (tabCounts ? tabCounts.byProgram[p.id] : "…") })),
+            { id: "unassigned", label: "Unassigned", count: hasActiveFilter ? crossProgramTabCounts.unassigned        : (tabCounts ? tabCounts.unassigned        : "…") },
+          ].map(tab => (
             <button key={tab.id} onClick={() => { setActiveProgram(tab.id); setCandPage(1); }}
               className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px whitespace-nowrap flex-shrink-0 transition-colors ${
                 activeProgram === tab.id
