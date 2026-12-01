@@ -166,6 +166,33 @@ export default function UploadsTab() {
     return [...ordered, ...extra];
   };
 
+  // Same breakdown, but split out per template instead of collapsed across
+  // all of a candidate's assigned templates — a candidate assigned to two
+  // templates contributes one count to EACH template's own row here (no
+  // "seen once" collapsing needed, since within one template a candidate
+  // only ever has one current status). Lets an admin see, e.g., "this
+  // month's AIML candidates: 12 Scheduled, 3 No Show" instead of only the
+  // combined-across-templates row above.
+  const templateBreakdownFor = (dateKey) => {
+    const m = statusByDate[dateKey];
+    if (!m) return null;
+    const byTemplate = new Map(); // templateId -> { templateName, counts }
+    m.forEach(statuses => {
+      statuses.forEach(s => {
+        if (!byTemplate.has(s.templateId)) byTemplate.set(s.templateId, { templateName: s.templateName, counts: {} });
+        const entry = byTemplate.get(s.templateId);
+        entry.counts[s.status] = (entry.counts[s.status] || 0) + 1;
+      });
+    });
+    return [...byTemplate.entries()]
+      .sort(([, a], [, b]) => a.templateName.localeCompare(b.templateName))
+      .map(([templateId, { templateName, counts }]) => {
+        const ordered = BREAKDOWN_ORDER.map(status => [status, counts[status] || 0]);
+        const extra = Object.entries(counts).filter(([status]) => !BREAKDOWN_ORDER.includes(status));
+        return { templateId, templateName, breakdown: [...ordered, ...extra] };
+      });
+  };
+
   return (
     <div className="space-y-5">
       <div>
@@ -260,6 +287,33 @@ export default function UploadsTab() {
                         <Loader2 className="w-4 h-4 text-brand-400 animate-spin" />
                       </div>
                     ) : (
+                      <>
+                      {/* Template-wise stats — the header bar above only
+                         shows the combined-across-templates breakdown (a
+                         candidate counted once per distinct status, so it
+                         can't be summed per template); this is the same
+                         counts split out per template instead. */}
+                      {(() => {
+                        const templateBreakdown = templateBreakdownFor(date);
+                        return templateBreakdown && templateBreakdown.length > 0 && (
+                          <div className="mb-3 space-y-2">
+                            <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">By Template</p>
+                            {templateBreakdown.map(({ templateId, templateName, breakdown: tb }) => (
+                              <div key={templateId} className="flex flex-wrap items-center gap-2 bg-white rounded-xl px-3 py-2 border border-gray-100">
+                                <span className="text-xs font-semibold text-gray-700 whitespace-nowrap">{templateName}</span>
+                                <span className="flex flex-wrap items-center gap-1.5">
+                                  {tb.map(([status, count]) => (
+                                    <span key={status}
+                                      className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${STATUS_STYLES[status] || "bg-gray-50 text-gray-500 ring-gray-200"}`}>
+                                      {STATUS_LABELS[status] || status} · {count}
+                                    </span>
+                                  ))}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
                       <div className="space-y-2 max-h-96 overflow-y-auto">
                         {candidates.map(c => {
                           const statuses = statusByDate[date]?.get(c.id) || [];
@@ -285,6 +339,7 @@ export default function UploadsTab() {
                           );
                         })}
                       </div>
+                      </>
                     )}
                   </div>
                 )}
