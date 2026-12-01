@@ -97,7 +97,7 @@ export default function AdminLayout() {
         <button onClick={() => setMobileNavOpen(true)} className="p-1.5 -ml-1.5 text-gray-500 hover:text-gray-700">
           <Menu className="w-5 h-5" />
         </button>
-        <img src="/nxtwave-logo-circle.png" alt="NxtWave" className="w-9 h-9 rounded-full object-contain bg-white border border-gray-200 flex-shrink-0 p-0.5" />
+        <img src="/nxtwave-logo-circle.png" alt="NxtWave" className="w-9 h-9 rounded-full object-contain flex-shrink-0" />
         <p className="text-sm font-bold text-gray-900 tracking-tight">Interview Coordinator</p>
       </div>
 
@@ -112,7 +112,7 @@ export default function AdminLayout() {
         <div className="px-5 py-5 border-b border-gray-100">
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
-              <img src="/nxtwave-logo-circle.png" alt="NxtWave" className="w-12 h-12 rounded-full object-contain bg-white border border-gray-200 flex-shrink-0 shadow-soft p-1" />
+              <img src="/nxtwave-logo-circle.png" alt="NxtWave" className="w-12 h-12 rounded-full object-contain flex-shrink-0" />
               <div className="min-w-0">
                 <p className="text-sm font-bold text-gray-900 leading-tight tracking-tight">Interview</p>
                 <p className="text-xs text-brand-600 font-semibold leading-tight">Coordinator</p>
