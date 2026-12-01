@@ -48,7 +48,7 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 max-w-7xl">
+    <div className="p-4 sm:p-6 md:p-8">
       <motion.div initial="hidden" animate="visible" variants={fadeUp} className="mb-8">
         <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Dashboard</h1>
         <p className="text-sm text-gray-500 mt-1">Overview of all interview activity</p>
