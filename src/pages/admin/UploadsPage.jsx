@@ -161,18 +161,19 @@ export default function UploadsTab() {
     setStatusLoadingDate(null);
   };
 
-  // A quick per-date breakdown — how many of that day's candidates currently
-  // sit in each status, counting a candidate once per DISTINCT status they
-  // have across their assigned templates (same "seen" pattern the main
-  // Status filter's own counts use) — never computed until that date's
-  // statuses have actually loaded.
+  // A quick per-date breakdown — how many (candidate, template) assignments
+  // currently sit in each status. Counts every template assignment
+  // separately (not deduped per candidate) so this always equals the sum
+  // of the By Template table's own columns below — a candidate "Scheduled"
+  // on two different templates adds 2 here, matching 1 in each of their
+  // two template rows. Never computed until that date's statuses have
+  // actually loaded.
   const breakdownFor = (dateKey) => {
     const m = statusByDate[dateKey];
     if (!m) return null;
     const counts = {};
     m.forEach(statuses => {
-      const seen = new Set(statuses.map(s => s.status));
-      seen.forEach(s => { counts[s] = (counts[s] || 0) + 1; });
+      statuses.forEach(s => { counts[s.status] = (counts[s.status] || 0) + 1; });
     });
     // Fixed order first (Cancelled/No Show always shown, even as 0, so a
     // clean day and a bad day read on the same scale), then anything else
