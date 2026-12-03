@@ -202,6 +202,18 @@ export async function attemptDeclineReassignment(interview, template, { reason }
   await bookSlotsForInterview(newInterviewer.id, interview.scheduledDate, interview.scheduledTime, interview.duration || 60, newId).catch(() => {});
   await updateInterview(interview.id, { reassignedTo: newId }).catch(() => {});
 
+  // Logged on the OLD declined record too, not just the new one below — an
+  // admin opening History on either side of the link sees the full story,
+  // instead of only the new interview's own History knowing it happened.
+  await logInterviewHistory(interview.id, {
+    changes: [{ field: "reassignedTo", label: "Reassigned to", from: "—", to: newInterviewer.name }],
+    changedBy: "system",
+    changedByName: "Auto-reassigned (interviewer declined)",
+    calendarSyncStatus: "not_applicable",
+    notificationStatus: "not_applicable",
+    reassignReason: reason || "",
+  }).catch(() => {});
+
   createNotification({
     type:           "interview_approval",
     recipientId:    newInterviewer.id,
