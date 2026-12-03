@@ -18,7 +18,7 @@ import PanelistAuditModal from "../../features/interviews/PanelistAuditModal";
 import { getUnratedVerdictDomains } from "../../utils/templateEngine";
 import { callAppsScript } from "../../lib/appsScript";
 import { resolveActionAdminRecipients } from "../../utils/adminNotify";
-import { attemptReassignment } from "../../utils/interviewReassignment";
+import { attemptReassignment, attemptDeclineReassignment } from "../../utils/interviewReassignment";
 
 const APPS_SCRIPT_URL    = import.meta.env.VITE_APPS_SCRIPT_URL;
 const APPS_SCRIPT_SECRET = import.meta.env.VITE_APPS_SCRIPT_SECRET;
@@ -330,9 +330,20 @@ export default function InterviewDetail() {
     await updateInterview(id, { status: "declined", declineReason });
     await freeSlotsForInterview(interview.interviewerId, interview.scheduledDate, interview.scheduledTime, interview.duration).catch(() => {});
     setInterview(iv => ({ ...iv, status: "declined", declineReason }));
-    setToast({ message: "Interview declined." });
     setDeclineModalOpen(false);
     notifyAdminsInterviewDeclined(interview, declineReason);
+
+    // Best-effort follow-up, after the decline itself is already fully
+    // recorded — never blocks or changes the decline above. Mirrors the
+    // existing MANUAL "Reassign Interviewer" admin action (a brand-new
+    // linked interview, "pending_acceptance" for the new interviewer, same
+    // as any fresh assignment) rather than the silent in-place swap a
+    // cancellation gets — see attemptDeclineReassignment's own comment for
+    // why those two cases are handled differently.
+    const reassignment = await attemptDeclineReassignment(interview, template, { reason: declineReason }).catch(() => null);
+    setToast({ message: reassignment
+      ? `Declined — automatically reassigned to ${reassignment.interviewerName}, who's been notified to accept.`
+      : "Interview declined." });
     setSaving(false);
   };
 

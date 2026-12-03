@@ -1,9 +1,11 @@
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { getAvailableSlots, freeSlotsForInterview, bookSlotsForInterview } from "../api/availability";
-import { updateInterview, logInterviewHistory, fetchMeetLinkForEvent } from "../api/interviews";
+import { updateInterview, createInterview, logInterviewHistory, fetchMeetLinkForEvent } from "../api/interviews";
+import { createNotification } from "../api/notifications";
 import { collapseSlotsByDurationGrouped, mergeSlotsAcrossInterviewers } from "./slotAvailability";
 import { callAppsScript } from "../lib/appsScript";
+import { formatDate, formatTimeLabel } from "./dates";
 
 const APPS_SCRIPT_URL    = import.meta.env.VITE_APPS_SCRIPT_URL;
 const APPS_SCRIPT_SECRET = import.meta.env.VITE_APPS_SCRIPT_SECRET;
@@ -70,6 +72,31 @@ export async function getEligibleInterviewerIds(template) {
   return explicitIds ? explicitIds.filter(id => skillMatched.includes(id)) : skillMatched;
 }
 
+// Shared by attemptReassignment (cancel) and attemptDeclineReassignment
+// (decline) below — finds a different eligible interviewer with a real open
+// slot at the interview's exact date/time, or null if nobody qualifies.
+// Pure/read-only: never writes anything, just answers "who, if anyone."
+async function findAvailableInterviewerForSlot(interview, template) {
+  const eligibleIds = await getEligibleInterviewerIds(template);
+  const pool = eligibleIds ? eligibleIds.filter(id => id !== interview.interviewerId) : null;
+  if (eligibleIds && pool.length === 0) return null;
+
+  const { slots, busyWindowsByInterviewer, loadByInterviewer } = await getAvailableSlots(
+    interview.scheduledDate, interview.scheduledDate, pool
+  );
+  // Unrestricted template (pool === null) means getAvailableSlots fetched
+  // every active interviewer, the one declining/cancelling included —
+  // exclude them from candidacy here instead.
+  const candidateSlots = eligibleIds ? slots : slots.filter(s => s.interviewerId !== interview.interviewerId);
+  if (!candidateSlots.length) return null;
+
+  const collapsed = collapseSlotsByDurationGrouped(candidateSlots, interview.duration || 60, busyWindowsByInterviewer);
+  const merged = mergeSlotsAcrossInterviewers(collapsed, loadByInterviewer);
+  const match = merged.find(s => s.date === interview.scheduledDate && s.time === interview.scheduledTime && !s.isBooked);
+  if (!match) return null;
+  return { id: match.interviewerId, name: match.interviewerName, email: match.interviewerEmail };
+}
+
 // Tries to keep a cancelled interview alive by swapping in a different
 // eligible, available interviewer at the EXACT SAME date/time, instead of
 // forcing the candidate back through self-book for a brand new slot. Only
@@ -97,25 +124,8 @@ export async function getEligibleInterviewerIds(template) {
 export async function attemptReassignment(interview, template, { reason, cause, actorUid, actorName }) {
   if (!interview?.interviewerId || !interview?.scheduledDate || !interview?.scheduledTime) return null;
 
-  const eligibleIds = await getEligibleInterviewerIds(template);
-  const pool = eligibleIds ? eligibleIds.filter(id => id !== interview.interviewerId) : null;
-  if (eligibleIds && pool.length === 0) return null;
-
-  const { slots, busyWindowsByInterviewer, loadByInterviewer } = await getAvailableSlots(
-    interview.scheduledDate, interview.scheduledDate, pool
-  );
-  // Unrestricted template (pool === null) means getAvailableSlots fetched
-  // every active interviewer, the one cancelling included — exclude them
-  // from candidacy here instead.
-  const candidateSlots = eligibleIds ? slots : slots.filter(s => s.interviewerId !== interview.interviewerId);
-  if (!candidateSlots.length) return null;
-
-  const collapsed = collapseSlotsByDurationGrouped(candidateSlots, interview.duration || 60, busyWindowsByInterviewer);
-  const merged = mergeSlotsAcrossInterviewers(collapsed, loadByInterviewer);
-  const match = merged.find(s => s.date === interview.scheduledDate && s.time === interview.scheduledTime && !s.isBooked);
-  if (!match) return null;
-
-  const newInterviewer = { id: match.interviewerId, name: match.interviewerName, email: match.interviewerEmail };
+  const newInterviewer = await findAvailableInterviewerForSlot(interview, template);
+  if (!newInterviewer) return null;
   const fromName = interview.interviewerName || interview.interviewerEmail || "—";
 
   await freeSlotsForInterview(interview.interviewerId, interview.scheduledDate, interview.scheduledTime, interview.duration || 60).catch(() => {});
@@ -145,4 +155,84 @@ export async function attemptReassignment(interview, template, { reason, cause, 
   }).catch(() => {});
 
   return newInterviewer;
+}
+
+// A declined interview is handled differently from a cancelled one, to
+// match exactly how the existing MANUAL "Reassign Interviewer" admin action
+// (openReassign/handleSave in InterviewsPage.jsx, the only pre-existing
+// reassignment path in this app) already treats a decline: the declined
+// record itself is left completely untouched (status stays "declined",
+// declineReason intact — a permanent, accurate record for that
+// interviewer), and a BRAND NEW interview is created for the new
+// interviewer instead of swapping them in place. That new interview starts
+// at "pending_acceptance", same as any other fresh assignment — unlike a
+// cancellation reassignment, this interviewer has never agreed to host
+// THIS interview, so they still get the normal Accept/Decline step (email +
+// in-app notification), not a silent swap. The two interviews are
+// cross-linked via reassignedFrom/reassignedTo, same fields the manual
+// admin flow already uses, so admin tooling that reads those never has to
+// know whether a given reassignment was manual or automatic.
+//
+// Returns the new interview's {id, interviewerId, interviewerName} on
+// success, or null if nobody eligible has that slot open — caller falls
+// through to its normal decline handling (today's unchanged behavior: admin
+// sees it in the Declined list and can manually reassign).
+export async function attemptDeclineReassignment(interview, template, { reason }) {
+  if (!interview?.interviewerId || !interview?.scheduledDate || !interview?.scheduledTime) return null;
+
+  const newInterviewer = await findAvailableInterviewerForSlot(interview, template);
+  if (!newInterviewer) return null;
+
+  const {
+    id: _oldId, status: _oldStatus, declineReason: _oldDeclineReason,
+    eventId: _oldEventId, meetLink: _oldMeetLink, createdAt: _oldCreatedAt,
+    interviewerId: _oldInterviewerId, interviewerEmail: _oldInterviewerEmail, interviewerName: _oldInterviewerName,
+    reassignedFrom: _oldReassignedFrom, reassignedTo: _oldReassignedTo,
+    ...carryOver
+  } = interview;
+
+  const newId = await createInterview({
+    ...carryOver,
+    interviewerId: newInterviewer.id,
+    interviewerEmail: newInterviewer.email,
+    interviewerName: newInterviewer.name,
+    reassignedFrom: interview.id,
+    status: "pending_acceptance",
+  });
+  await bookSlotsForInterview(newInterviewer.id, interview.scheduledDate, interview.scheduledTime, interview.duration || 60, newId).catch(() => {});
+  await updateInterview(interview.id, { reassignedTo: newId }).catch(() => {});
+
+  createNotification({
+    type:           "interview_approval",
+    recipientId:    newInterviewer.id,
+    recipientEmail: newInterviewer.email,
+    interviewId:    newId,
+    candidateName:  interview.candidateName,
+    message:        `You have a new interview with ${interview.candidateName || "a candidate"} on ${formatDate(interview.scheduledDate)} at ${formatTimeLabel(interview.scheduledTime)} — please Accept or Decline.`,
+    status:         "unread",
+  }).catch(() => {});
+  if (APPS_SCRIPT_URL && newInterviewer.email) {
+    callAppsScript(APPS_SCRIPT_URL, APPS_SCRIPT_SECRET, {
+      action:  "sendEmail",
+      subject: "Action Required: Interview Assigned",
+      body:
+        `Hi ${newInterviewer.name || "there"},\n\nYou have a new interview scheduled:\n\n` +
+        `Candidate: ${interview.candidateName || "—"}\nRound: ${interview.round || interview.templateName || ""}\n` +
+        `Date: ${formatDate(interview.scheduledDate)}\nTime: ${formatTimeLabel(interview.scheduledTime)}\n` +
+        `\nPlease log in to accept or decline:\n${typeof window !== "undefined" ? window.location.origin : ""}/interviewer/interviews/${newId}\n\n` +
+        `Thank you.`,
+      recipients: [{ email: newInterviewer.email, name: newInterviewer.name || newInterviewer.email }],
+    }).catch(() => {});
+  }
+
+  await logInterviewHistory(newId, {
+    changes: [{ field: "interviewerId", label: "Interviewer", from: interview.interviewerName || interview.interviewerEmail || "—", to: newInterviewer.name }],
+    changedBy: "system",
+    changedByName: "Auto-reassigned (interviewer declined)",
+    calendarSyncStatus: "not_applicable",
+    notificationStatus: "sent",
+    reassignReason: reason || "",
+  }).catch(() => {});
+
+  return { id: newId, interviewerId: newInterviewer.id, interviewerName: newInterviewer.name };
 }
