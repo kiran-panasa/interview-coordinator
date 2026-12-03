@@ -72,6 +72,49 @@ export interface PayRate {
   updatedAt?: string;
 }
 
+export interface InvoiceLineItem {
+  programId: string;
+  programName: string;
+  duration: number;
+  outcome: "completed" | "no_show";
+  count: number;
+  rate: number;
+  subtotal: number;
+  hasRate: boolean;
+}
+
+export interface InvoicePanelistBreakdown {
+  interviewerId: string;
+  interviewerName: string;
+  completed: number;
+  noShow: number;
+  total: number;
+}
+
+// A frozen snapshot from computeInvoice (src/utils/invoiceCalc.js) at the
+// moment it was generated — deliberately never recomputed live, so editing
+// the Pay Rate Card later never silently changes a past invoice's numbers.
+// "vendor" scope = one of this vendor's own monthly invoices (billingType
+// "invoiced" only, generated from that vendor's own "Invoice" tab);
+// "individual" scope = one interviewer's own invoice (any vendor, including
+// "individual"-billingType ones and "No Vendor").
+export interface Invoice {
+  id: string;
+  scope: "vendor" | "individual";
+  vendorId?: string;
+  vendorName?: string;
+  interviewerId?: string;
+  interviewerName?: string;
+  periodStart: string;
+  periodEnd: string;
+  lineItems: InvoiceLineItem[];
+  panelists?: InvoicePanelistBreakdown[];
+  total: number;
+  generatedAt: string;
+  generatedBy: string;
+  generatedByName: string;
+}
+
 // ── Student Queries ───────────────────────────────────────────────────────────
 // Support queries a candidate raises from the Student Dashboard ("AI report
 // not generated", "panelist didn't join the call", "slot doubt", or

@@ -1,0 +1,89 @@
+import { AlertTriangle } from "lucide-react";
+
+const OUTCOME_LABEL = { completed: "Completed", no_show: "No-Show" };
+
+// On-screen rendering of a computed/frozen invoice (computeInvoice's shape,
+// or a saved Invoice record — same fields) — shared by a vendor's own
+// Invoice tab and an individual interviewer's own invoice page, so the two
+// never drift apart visually. The actual printable document is built
+// separately by openInvoicePrintWindow (src/utils/invoiceDocument.js).
+export default function InvoiceBreakdown({ lineItems, panelists, total, showPanelists = true }) {
+  const missing = lineItems.filter(l => !l.hasRate);
+  return (
+    <div className="space-y-4">
+      {missing.length > 0 && (
+        <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-3">
+          <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
+          <p className="text-xs text-amber-800">
+            {missing.length} combination{missing.length === 1 ? "" : "s"} below have no rate set in Settings → Pay Rates,
+            so they're counted at ₹0 — add a rate there if they should be paid.
+          </p>
+        </div>
+      )}
+      <div className="bg-white rounded-xl border border-gray-100 overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="border-b border-gray-100">
+              <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Program</th>
+              <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Duration</th>
+              <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Outcome</th>
+              <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Count</th>
+              <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Rate</th>
+              <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-50">
+            {lineItems.length === 0 ? (
+              <tr><td colSpan={6} className="text-center text-gray-400 py-6">No payable interviews in this period.</td></tr>
+            ) : lineItems.map((l, i) => (
+              <tr key={i}>
+                <td className="px-3 py-2 font-semibold text-gray-700">{l.programName}</td>
+                <td className="px-3 py-2 text-gray-600">{l.duration} min</td>
+                <td className="px-3 py-2 text-gray-600">{OUTCOME_LABEL[l.outcome] || l.outcome}</td>
+                <td className="px-3 py-2 text-right text-gray-700">{l.count}</td>
+                <td className="px-3 py-2 text-right text-gray-600">{l.hasRate ? `₹${l.rate.toLocaleString("en-IN")}` : <span className="text-amber-600">—</span>}</td>
+                <td className="px-3 py-2 text-right font-semibold text-gray-800">₹{l.subtotal.toLocaleString("en-IN")}</td>
+              </tr>
+            ))}
+          </tbody>
+          {lineItems.length > 0 && (
+            <tfoot>
+              <tr className="border-t-2 border-gray-800">
+                <td colSpan={5} className="px-3 py-2.5 text-right font-bold text-gray-900">Total</td>
+                <td className="px-3 py-2.5 text-right font-bold text-gray-900">₹{total.toLocaleString("en-IN")}</td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+
+      {showPanelists && panelists && panelists.length > 0 && (
+        <div>
+          <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-2">By Panelist</p>
+          <div className="bg-white rounded-xl border border-gray-100 overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-gray-100">
+                  <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Panelist</th>
+                  <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Completed</th>
+                  <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">No-Show</th>
+                  <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50">
+                {panelists.map(p => (
+                  <tr key={p.interviewerId}>
+                    <td className="px-3 py-2 font-semibold text-gray-700">{p.interviewerName}</td>
+                    <td className="px-3 py-2 text-right text-emerald-600">{p.completed}</td>
+                    <td className="px-3 py-2 text-right text-orange-600">{p.noShow}</td>
+                    <td className="px-3 py-2 text-right font-semibold text-gray-800">₹{p.total.toLocaleString("en-IN")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

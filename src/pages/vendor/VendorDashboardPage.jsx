@@ -4,7 +4,7 @@ import { signOut } from "firebase/auth";
 import { auth } from "../../firebase";
 import { useAuth } from "../../AuthContext";
 import {
-  LayoutGrid, Users, CalendarRange, LogOut, Loader2, Building2, Search, Trophy, Download, RefreshCw, Menu, X,
+  LayoutGrid, Users, CalendarRange, LogOut, Loader2, Building2, Search, Trophy, Download, RefreshCw, Menu, X, IndianRupee, Printer,
 } from "lucide-react";
 import { formatDate, formatDateLong, formatTimeLabel } from "../../utils/dates";
 import { getVendor, getVendorInterviewers, getInterviewersWithoutVendor } from "../../api/vendors";
@@ -13,6 +13,11 @@ import { getSlotsForInterviewers } from "../../api/availability";
 import { getSkills } from "../../api/skills";
 import { getPrograms } from "../../api/programs";
 import { getTemplates } from "../../api/templates";
+import { getPayRates } from "../../api/payRates";
+import { createInvoice, getInvoicesForVendor } from "../../api/invoices";
+import { computeInvoice } from "../../utils/invoiceCalc";
+import { openInvoicePrintWindow } from "../../utils/invoiceDocument";
+import InvoiceBreakdown from "../../features/interviews/InvoiceBreakdown";
 import { exportInterviewerStats } from "../../utils/interviewerStatsExport";
 import { countsAsCompletedWork } from "../../utils/interviewCompletionStats";
 import DatePicker from "../../components/DatePicker";
@@ -24,6 +29,22 @@ const NAV = [
   { id: "stats",       label: "Interview Stats", icon: LayoutGrid },
   { id: "leaderboard", label: "Leaderboard",     icon: Trophy },
 ];
+// Only added to the nav for a vendor whose billingType is "invoiced" (a
+// real company billed one lump sum a month) — an "individual"-billing
+// vendor's panelists invoice themselves instead, from their own portal.
+const INVOICE_NAV_ITEM = { id: "invoice", label: "Invoice", icon: IndianRupee };
+
+// The full previous calendar month, recomputed fresh each time — same
+// default an invoice is most often generated for (the month that just
+// ended), independent of the Panelists/Stats tabs' own default range.
+function previousMonthRangeForInvoice() {
+  const now = new Date();
+  const firstOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const lastOfPrevMonth  = new Date(firstOfThisMonth.getTime() - 24 * 60 * 60 * 1000);
+  const firstOfPrevMonth = new Date(lastOfPrevMonth.getFullYear(), lastOfPrevMonth.getMonth(), 1);
+  const iso = d => d.toISOString().slice(0, 10);
+  return { from: iso(firstOfPrevMonth), to: iso(lastOfPrevMonth) };
+}
 
 function Card({ children, className = "" }) {
   return <div className={`bg-white rounded-[1.75rem] border border-gray-100 shadow-soft ${className}`}>{children}</div>;
@@ -130,6 +151,18 @@ export default function VendorDashboardPage() {
   // distinct from the Panelists/Stats date-range filter above.
   const [leaderboardPeriod, setLeaderboardPeriod] = useState("week");
 
+  // Invoice tab — its own period (defaults to last month, same reasoning as
+  // the Leaderboard toggle above: its own concept, not tied to the
+  // Panelists/Stats range), a live unsaved preview from Calculate, the
+  // saving state, and this vendor's past saved invoices.
+  const invoiceDefaultRange = previousMonthRangeForInvoice();
+  const [invoicePeriodFrom, setInvoicePeriodFrom] = useState(invoiceDefaultRange.from);
+  const [invoicePeriodTo,   setInvoicePeriodTo]   = useState(invoiceDefaultRange.to);
+  const [payRates,       setPayRates]       = useState([]);
+  const [pastInvoices,   setPastInvoices]   = useState([]);
+  const [invoicePreview, setInvoicePreview] = useState(null);
+  const [savingInvoice,  setSavingInvoice]  = useState(false);
+
   // Normal path (a vendor contact's own account, real vendor role or an
   // admin/interviewer also designated one) always uses their OWN
   // vendorContactFor — never something a URL could override, which is what
@@ -166,14 +199,21 @@ export default function VendorDashboardPage() {
     // roster first (small collection, cheap), then
     // getInterviewsForInterviewers fetches their interviews by interviewerId
     // instead of by vendorId. See both functions' own comments.
-    const [v, ivrs, sk, progs, tmpls] = await Promise.all([
+    const [v, ivrs, sk, progs, tmpls, rates] = await Promise.all([
       isNoVendor ? Promise.resolve({ id: NO_VENDOR_ID, name: "No Vendor" }) : getVendor(vendorId),
       isNoVendor ? getInterviewersWithoutVendor() : getVendorInterviewers(vendorId),
       getSkills().catch(() => []),
       getPrograms().catch(() => []),
       getTemplates().catch(() => []),
+      getPayRates().catch(() => []),
     ]);
     const ivs = isNoVendor ? await getInterviewsForInterviewers(ivrs.map(i => i.id)) : await getInterviewsForVendor(vendorId);
+    // "No Vendor" is never invoiced (there's no real company to bill) —
+    // only fetched for a genuinely "invoiced"-billingType vendor.
+    if (!isNoVendor && v?.billingType === "invoiced") {
+      getInvoicesForVendor(vendorId).then(setPastInvoices).catch(() => {});
+    }
+    setPayRates(rates);
     setVendor(v);
     setInterviewers(ivrs);
     setInterviews(ivs);
@@ -213,6 +253,37 @@ export default function VendorDashboardPage() {
   };
 
   const initials = (userProfile?.displayName || userProfile?.email || "?").trim().charAt(0).toUpperCase();
+  const visibleNav = vendor?.billingType === "invoiced" ? [...NAV, INVOICE_NAV_ITEM] : NAV;
+
+  // Only a preview until Save Invoice is clicked — freely recalculable
+  // (different period, rate card just edited) with zero side effects.
+  const invoiceInterviews = interviews.filter(iv => iv.scheduledDate >= invoicePeriodFrom && iv.scheduledDate <= invoicePeriodTo);
+  const handleCalculateInvoice = () => {
+    setInvoicePreview(computeInvoice(invoiceInterviews, payRates));
+  };
+  const handleSaveInvoice = async () => {
+    if (!invoicePreview) return;
+    setSavingInvoice(true);
+    try {
+      await createInvoice({
+        scope: "vendor",
+        vendorId,
+        vendorName: vendor?.name || "",
+        periodStart: invoicePeriodFrom,
+        periodEnd: invoicePeriodTo,
+        lineItems: invoicePreview.lineItems,
+        panelists: invoicePreview.panelists,
+        total: invoicePreview.total,
+        generatedBy: currentUser?.uid || "",
+        generatedByName: userProfile?.displayName || userProfile?.email || "Admin",
+      });
+      const refreshed = await getInvoicesForVendor(vendorId);
+      setPastInvoices(refreshed);
+      setInvoicePreview(null);
+    } finally {
+      setSavingInvoice(false);
+    }
+  };
 
   if (!vendorId) {
     return (
@@ -413,7 +484,7 @@ export default function VendorDashboardPage() {
           </button>
         </div>
         <div className="px-3 space-y-1 flex-1">
-          {NAV.map(item => {
+          {visibleNav.map(item => {
             const Icon = item.icon;
             const isActive = tab === item.id;
             return (
@@ -793,6 +864,73 @@ export default function VendorDashboardPage() {
                 </div>
                 );
               })()}
+
+              {tab === "invoice" && (
+                <div className="max-w-3xl mx-auto space-y-5">
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <h1 className="text-xl font-bold text-gray-900 tracking-tight">Invoice</h1>
+                  </div>
+
+                  {isAdminBrowsing && (
+                    <Card className="p-5">
+                      <p className="text-sm font-bold text-gray-800 mb-3">Generate a new invoice</p>
+                      <div className="flex items-center gap-2 flex-wrap mb-3">
+                        <DatePicker value={invoicePeriodFrom} onChange={e => { setInvoicePeriodFrom(e.target.value); setInvoicePreview(null); }}
+                          className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 bg-white" />
+                        <span className="text-gray-400 text-sm">–</span>
+                        <DatePicker value={invoicePeriodTo} min={invoicePeriodFrom || undefined} onChange={e => { setInvoicePeriodTo(e.target.value); setInvoicePreview(null); }}
+                          className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 bg-white" />
+                        <button onClick={handleCalculateInvoice}
+                          className="px-4 py-2 bg-gray-900 text-white text-sm font-semibold rounded-full hover:bg-gray-800 transition-colors">
+                          Calculate
+                        </button>
+                      </div>
+                      {invoicePreview && (
+                        <div className="space-y-4">
+                          <InvoiceBreakdown {...invoicePreview} />
+                          <div className="flex gap-2">
+                            <button onClick={handleSaveInvoice} disabled={savingInvoice}
+                              className="flex-1 py-2.5 bg-brand-600 text-white text-sm font-bold rounded-full hover:bg-brand-700 disabled:opacity-60 transition-colors">
+                              {savingInvoice ? "Saving…" : "Save Invoice"}
+                            </button>
+                            <button onClick={() => setInvoicePreview(null)}
+                              className="px-5 py-2.5 text-sm font-semibold text-gray-500 hover:bg-gray-50 rounded-full transition-colors">
+                              Discard
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </Card>
+                  )}
+
+                  <div>
+                    <p className="text-sm font-bold text-gray-800 mb-3">Past invoices</p>
+                    {pastInvoices.length === 0 ? (
+                      <Card className="p-8 text-center">
+                        <p className="text-sm text-gray-400">No invoices generated yet.</p>
+                      </Card>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {pastInvoices.map(inv => (
+                          <Card key={inv.id} className="p-4 flex items-center justify-between gap-3 flex-wrap">
+                            <div>
+                              <p className="text-sm font-bold text-gray-800">{formatDate(inv.periodStart)} – {formatDate(inv.periodEnd)}</p>
+                              <p className="text-xs text-gray-400 mt-0.5">Generated {formatDate(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <p className="text-base font-bold text-gray-900">₹{inv.total.toLocaleString("en-IN")}</p>
+                              <button onClick={() => openInvoicePrintWindow(inv)}
+                                className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
+                                <Printer className="w-3.5 h-3.5" /> Print / PDF
+                              </button>
+                            </div>
+                          </Card>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>
