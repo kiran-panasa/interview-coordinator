@@ -4,6 +4,7 @@ import Modal from "../../components/Modal";
 import { updateCandidate } from "../../api/firestore";
 import { getInterviewsForCandidateTemplate } from "../../api/interviews";
 import { DEFAULT_NO_SHOW_LIMIT, DEFAULT_CANCEL_LIMIT } from "../../constants/templateAttempts";
+import { isCandidateCausedCancel } from "../../utils/candidateBlocking";
 
 // Per-candidate exception to a template's own attempt cap (Templates →
 // Lifecycle) — for the rare case where one specific candidate genuinely
@@ -49,7 +50,7 @@ export default function AttemptOverridesModal({ candidate, templates, onClose })
       assignedTemplates.forEach((t, i) => {
         completedMap[t.id] = (results[i] || []).filter(iv => iv.status === "completed").length;
         noShowMap[t.id] = (results[i] || []).filter(iv => iv.status === "no_show").length;
-        cancelMap[t.id] = (results[i] || []).filter(iv => iv.status === "cancelled" && iv.cancelledBy === "candidate").length;
+        cancelMap[t.id] = (results[i] || []).filter(isCandidateCausedCancel).length;
       });
       setCompletedByTemplateId(completedMap);
       setNoShowByTemplateId(noShowMap);

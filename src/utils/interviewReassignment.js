@@ -1,8 +1,49 @@
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { getAvailableSlots, freeSlotsForInterview, bookSlotsForInterview } from "../api/availability";
-import { updateInterview, logInterviewHistory } from "../api/interviews";
+import { updateInterview, logInterviewHistory, fetchMeetLinkForEvent } from "../api/interviews";
 import { collapseSlotsByDurationGrouped, mergeSlotsAcrossInterviewers } from "./slotAvailability";
+import { callAppsScript } from "../lib/appsScript";
+
+const APPS_SCRIPT_URL    = import.meta.env.VITE_APPS_SCRIPT_URL;
+const APPS_SCRIPT_SECRET = import.meta.env.VITE_APPS_SCRIPT_SECRET;
+
+// Cancels the old calendar event (if any) and creates a fresh one with the
+// NEW interviewer as attendee, same Apps Script actions scheduleInterviewMeet
+// (api/interviews.ts) uses — duplicated rather than reused because that
+// function always sends a "your interview is confirmed" email on success,
+// and a reassignment must stay silent to the candidate. Best-effort: a
+// calendar failure here never blocks the reassignment itself (the
+// interviewerId swap already happened) — it just leaves eventId/meetLink
+// blank for someone to sort out by hand, same as any other calendar sync
+// failure elsewhere in this app.
+async function regenerateCalendarEvent(interview, newInterviewer) {
+  if (!APPS_SCRIPT_URL) return { eventId: "", meetLink: "" };
+  if (interview.eventId) {
+    await callAppsScript(APPS_SCRIPT_URL, APPS_SCRIPT_SECRET, { action: "cancel", eventId: interview.eventId }).catch(() => {});
+  }
+  try {
+    const result = await callAppsScript(APPS_SCRIPT_URL, APPS_SCRIPT_SECRET, {
+      action:           "schedule",
+      interviewId:      interview.id,
+      candidateEmail:   interview.candidateEmail,
+      interviewerEmail: newInterviewer.email,
+      candidateName:    interview.candidateName,
+      interviewerName:  newInterviewer.name,
+      round:            interview.round || interview.templateName,
+      date:             interview.scheduledDate,
+      startTime:        interview.scheduledTime,
+      durationMinutes:  interview.duration || 60,
+    }, 60000);
+    let meetLink = result.meetLink || "";
+    if (!meetLink && result.eventId) {
+      meetLink = await fetchMeetLinkForEvent(interview.id, result.eventId).catch(() => "");
+    }
+    return { eventId: result.eventId || "", meetLink };
+  } catch {
+    return { eventId: "", meetLink: "" };
+  }
+}
 
 // Same eligibility rule as findSkillMatchedInterviewerIds in
 // api/sso-handler.js (Required Skills + an explicit hand-picked interviewer
@@ -79,11 +120,14 @@ export async function attemptReassignment(interview, template, { reason, cause, 
 
   await freeSlotsForInterview(interview.interviewerId, interview.scheduledDate, interview.scheduledTime, interview.duration || 60).catch(() => {});
   await bookSlotsForInterview(newInterviewer.id, interview.scheduledDate, interview.scheduledTime, interview.duration || 60, interview.id).catch(() => {});
+  const { eventId: newEventId, meetLink: newMeetLink } = await regenerateCalendarEvent(interview, newInterviewer);
 
   await updateInterview(interview.id, {
     interviewerId: newInterviewer.id,
     interviewerName: newInterviewer.name,
     interviewerEmail: newInterviewer.email,
+    eventId: newEventId,
+    meetLink: newMeetLink,
     reassignedCount: (interview.reassignedCount || 0) + 1,
     lastReassignedFromName: fromName,
     lastReassignedToName: newInterviewer.name,
@@ -95,7 +139,7 @@ export async function attemptReassignment(interview, template, { reason, cause, 
     changes: [{ field: "interviewerId", label: "Interviewer", from: fromName, to: newInterviewer.name }],
     changedBy: actorUid || "system",
     changedByName: actorName || (cause === "interviewer_cancel" ? "Auto-reassigned (interviewer cancelled)" : "Auto-reassigned (admin cancellation)"),
-    calendarSyncStatus: "not_applicable",
+    calendarSyncStatus: newEventId ? "synced" : "failed",
     notificationStatus: "not_applicable",
     reassignReason: reason || "",
   }).catch(() => {});
