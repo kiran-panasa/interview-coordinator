@@ -596,7 +596,7 @@ async function me(req, res) {
       completedCountByTemplateId[iv.templateId] = (completedCountByTemplateId[iv.templateId] || 0) + 1;
     } else if (iv.status === "no_show") {
       noShowCountByTemplateId[iv.templateId] = (noShowCountByTemplateId[iv.templateId] || 0) + 1;
-    } else if (iv.status === "cancelled" && iv.cancelledBy === "candidate") {
+    } else if (iv.status === "cancelled" && (iv.cancelledBy === "candidate" || (iv.cancelledBy === "admin" && iv.cancelCause === "candidate_issue"))) {
       cancelCountByTemplateId[iv.templateId] = (cancelCountByTemplateId[iv.templateId] || 0) + 1;
     }
   });
@@ -904,17 +904,31 @@ async function resolveSelfBookTarget(db, session, templateId, replacingInterview
   }
 
   // Cancel block — same defense-in-depth reasoning as the attempt/no-show
-  // caps above. Only counts cancellations where cancelledBy === "candidate"
-  // — an admin or interviewer cancelling on them never counts against them.
+  // caps above. Counts cancellations where cancelledBy === "candidate", PLUS
+  // an admin cancellation explicitly marked cancelCause: "candidate_issue"
+  // (the admin cancelled ON BEHALF OF a candidate-side problem — see the
+  // Cause picker in InterviewsPage.jsx's cancel modal) — functionally the
+  // candidate's own cancellation either way. An admin/interviewer
+  // cancellation for any other reason still never counts against them.
   const cancelEffectiveMax = effectiveMaxCancellations(capTemplate?.maxCancellations, candidate.cancelOverrides?.[templateId]);
   if (cancelEffectiveMax != null) {
-    const cancelSnap = await db.collection("interviews")
-      .where("candidateId", "==", session.candidateId)
-      .where("templateId", "==", templateId)
-      .where("status", "==", "cancelled")
-      .where("cancelledBy", "==", "candidate")
-      .get();
-    if (cancelSnap.size >= cancelEffectiveMax) {
+    const [candidateCancelSnap, adminCandidateIssueCancelSnap] = await Promise.all([
+      db.collection("interviews")
+        .where("candidateId", "==", session.candidateId)
+        .where("templateId", "==", templateId)
+        .where("status", "==", "cancelled")
+        .where("cancelledBy", "==", "candidate")
+        .get(),
+      db.collection("interviews")
+        .where("candidateId", "==", session.candidateId)
+        .where("templateId", "==", templateId)
+        .where("status", "==", "cancelled")
+        .where("cancelledBy", "==", "admin")
+        .where("cancelCause", "==", "candidate_issue")
+        .get(),
+    ]);
+    const cancelCount = candidateCancelSnap.size + adminCandidateIssueCancelSnap.size;
+    if (cancelCount >= cancelEffectiveMax) {
       return {
         error: "cancel_limit_reached",
         status: 403,

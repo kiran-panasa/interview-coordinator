@@ -4,7 +4,7 @@
 import { getInterviewsForCandidateTemplate } from "../api/firestore";
 import { compareByInterviewDate } from "./dates";
 import { timelineDetail } from "./candidateTimeline";
-import { computeBlocked } from "./candidateBlocking";
+import { computeBlocked, isCandidateCausedCancel } from "./candidateBlocking";
 
 // A candidate's LATEST interview for one template, plus which attempt
 // number it represents — same "only a COMPLETED interview advances the
@@ -28,7 +28,7 @@ export async function getLatestTemplateStatus(candidateId, templateId) {
     // still count toward their own separate limits.
     if (iv.status === "completed") { n++; attemptsUsed++; }
     else if (iv.status === "no_show") noShowCount++;
-    else if (iv.status === "cancelled" && iv.cancelledBy === "candidate") cancelCount++;
+    else if (isCandidateCausedCancel(iv)) cancelCount++;
   }
   return { status, attemptNumber, note: timelineDetail(latest, "admin"), attemptsUsed, noShowCount, cancelCount };
 }
@@ -84,7 +84,7 @@ export function computeLatestStatusByPair(interviews) {
       latest = iv;
       if (iv.status === "completed") { n++; attemptsUsed++; }
       else if (iv.status === "no_show") noShowCount++;
-      else if (iv.status === "cancelled" && iv.cancelledBy === "candidate") cancelCount++;
+      else if (isCandidateCausedCancel(iv)) cancelCount++;
     }
     // Reuses the exact same "who/why" wording CandidateTimeline/the
     // admin History modal already show (Cancelled by Admin/Interviewer/

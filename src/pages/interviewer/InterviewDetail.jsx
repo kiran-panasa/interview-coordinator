@@ -18,6 +18,7 @@ import PanelistAuditModal from "../../features/interviews/PanelistAuditModal";
 import { getUnratedVerdictDomains } from "../../utils/templateEngine";
 import { callAppsScript } from "../../lib/appsScript";
 import { resolveActionAdminRecipients } from "../../utils/adminNotify";
+import { attemptReassignment } from "../../utils/interviewReassignment";
 
 const APPS_SCRIPT_URL    = import.meta.env.VITE_APPS_SCRIPT_URL;
 const APPS_SCRIPT_SECRET = import.meta.env.VITE_APPS_SCRIPT_SECRET;
@@ -392,10 +393,28 @@ export default function InterviewDetail() {
   // Interviews page (markInterviewCancelled) — status flips to "cancelled"
   // immediately rather than just flagging a request for an admin to action,
   // so it shows correctly on both this page and the admin's right away.
+  //
+  // Before any of that: try to keep the interview alive by swapping in a
+  // different interviewer at this exact same slot (see
+  // attemptReassignment) — a candidate whose panelist cancels on them
+  // shouldn't have to go pick a whole new time if someone else is simply
+  // free right then. Only falls through to a real cancellation if nobody
+  // eligible is available.
   const handleCancelInterview = async () => {
     if (!cancelReasonValue) return; // Confirm button is disabled without one, but guard anyway
     setSaving(true);
     try {
+      const reassigned = await attemptReassignment(interview, template, {
+        reason: cancelReasonValue, cause: "interviewer_cancel",
+        actorUid: interview.interviewerId, actorName: interview.interviewerName || interview.interviewerEmail,
+      }).catch(() => null);
+      if (reassigned) {
+        setInterview(iv => ({ ...iv, interviewerId: reassigned.id, interviewerName: reassigned.name, interviewerEmail: reassigned.email }));
+        setToast({ message: `This slot was reassigned to ${reassigned.name} instead — the candidate's booking stays as-is.` });
+        setCancelModalOpen(false);
+        setSaving(false);
+        return;
+      }
       if (interview.eventId) {
         await callAppsScript(APPS_SCRIPT_URL, APPS_SCRIPT_SECRET, { action: "cancel", eventId: interview.eventId }).catch(() => {});
       }

@@ -170,7 +170,14 @@ function bumpCounts(row, iv) {
     // of "scheduled" (the rebooked slot is its own separate document that
     // gets counted on its own whenever its own date falls in range).
     if (iv.rescheduledTo) row.rescheduled++;
-    if (iv.cancelledBy === "admin") row.cancelledAdmin++;
+    // An admin cancellation marked cancelCause:"candidate_issue" (the Cause
+    // picker in InterviewsPage.jsx's cancel modal) is bucketed as a student
+    // cancellation here, not admin — it's the candidate's own cancellation
+    // just performed on their behalf, same reasoning as counting it toward
+    // their cancel limit (see isCandidateCausedCancel). cancelledBy itself
+    // stays "admin" on the record for who-actually-clicked audit purposes.
+    if (iv.cancelledBy === "admin" && iv.cancelCause === "candidate_issue") row.cancelledStudent++;
+    else if (iv.cancelledBy === "admin") row.cancelledAdmin++;
     else if (iv.cancelledBy === "candidate") row.cancelledStudent++;
     else if (iv.cancelledBy === "interviewer") row.cancelledInterviewer++;
   }

@@ -728,6 +728,31 @@ export interface Interview {
   // declineReason are for their own statuses.
   cancelReason?: string;
   cancelledBy?: "interviewer" | "admin" | "candidate";
+  // Admin-cancel only (set via the Cause picker in InterviewsPage.jsx's
+  // cancel modal) — distinguishes an admin cancelling because OF the
+  // candidate (e.g. candidate asked to cancel through admin) from an admin
+  // cancelling for an admin/panelist-side reason. "candidate_issue" counts
+  // toward the candidate's own cancel limit exactly like a direct
+  // candidate cancellation does (see candidateBlocking.js/
+  // candidateTemplateStatus.js); "admin_issue" does not, same as today's
+  // plain admin cancel, and triggers the same same-slot reassignment
+  // attempt an interviewer cancellation does (see
+  // src/utils/interviewReassignment.js). Absent on interviewer/candidate
+  // cancellations and on interviews cancelled before this existed.
+  cancelCause?: "admin_issue" | "candidate_issue";
+  // Set whenever this interview's interviewerId got swapped to a different,
+  // available interviewer at the same slot instead of actually cancelling
+  // it (see attemptReassignment in src/utils/interviewReassignment.js) —
+  // status stays "scheduled" through this, cancelReason/cancelledBy are
+  // never set, and the candidate is never notified. Lightweight markers for
+  // the admin-only "Reassigned" badge (InterviewsPage.jsx); the full event
+  // (who/when/why) is logged in this interview's own history subcollection
+  // (logInterviewHistory/getInterviewHistory) same as a manual reassign.
+  reassignedCount?: number;
+  lastReassignedFromName?: string;
+  lastReassignedToName?: string;
+  lastReassignedAt?: string;
+  lastReassignReason?: string;
   // Set by the student themselves via "Request Reschedule" on the Student
   // Dashboard (POST /api/sso/interviews/request-reschedule in
   // api/sso-handler.js) — surfaced on the Interviews page next to the

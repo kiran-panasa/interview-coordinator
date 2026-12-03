@@ -47,6 +47,8 @@ import FeedbackEditModal from "../../features/interviews/FeedbackEditModal";
 import AssignmentLinksModal from "../../features/interviews/AssignmentLinksModal";
 import InterviewHistoryModal from "../../features/interviews/InterviewHistoryModal";
 import CorrectStatusModal from "../../features/interviews/CorrectStatusModal";
+import CancelInterviewModal from "../../features/interviews/CancelInterviewModal";
+import { attemptReassignment } from "../../utils/interviewReassignment";
 import CopyButton from "../../components/CopyButton";
 import AiReportModal from "../../features/interviews/AiReportModal";
 import SearchableSelect from "../../components/SearchableSelect";
@@ -217,6 +219,13 @@ export default function InterviewsPage() {
   // permanently visible on their side — reassigning to someone else is a
   // new assignment for them, not a silent identity swap on the same record.
   const [reassignFromId, setReassignFromId] = useState(null);
+  // Cancel Interview modal (see CancelInterviewModal.jsx) — cancelTarget is
+  // the interview being cancelled; cause/reason are the two required fields
+  // it collects before handleConfirmCancel can run.
+  const [cancelTarget,     setCancelTarget]     = useState(null);
+  const [cancelCause,      setCancelCause]      = useState("");
+  const [cancelReasonText, setCancelReasonText] = useState("");
+  const [cancelling,       setCancelling]       = useState(false);
   const [form,          setForm]          = useState(EMPTY_FORM);
   const [slots,         setSlots]         = useState([]);
   const [availDates,    setAvailDates]    = useState([]);
@@ -1410,20 +1419,45 @@ export default function InterviewsPage() {
 
   // ── Cancel interview (+ calendar event) ────────────────────────────────────
 
-  const handleCancel = async (iv) => {
-    // Free text instead of a plain yes/no confirm — this reason is what the
-    // candidate actually sees (in their Notifications tab and this email),
-    // so "Cancel interview?" with no explanation isn't enough here.
-    const reason = window.prompt(
-      `Cancel interview with ${iv.candidateName}? This will also delete the calendar event and notify attendees.\n\nReason (shown to the candidate):`
-    );
-    if (reason === null) return;
-    if (!reason.trim()) { setToast({ message: "A reason is required to cancel.", type: "error" }); return; }
+  const openCancelModal = (iv) => {
+    setCancelTarget(iv);
+    setCancelCause("");
+    setCancelReasonText("");
+  };
+
+  // Replaces the old single window.prompt() — now collects a required Cause
+  // (Admin/Panelist issue vs Candidate issue, see CancelInterviewModal.jsx)
+  // alongside the reason. "admin_issue" first tries attemptReassignment
+  // (same-slot, different interviewer) before falling through to an actual
+  // cancellation; "candidate_issue" skips straight to cancelling, and —
+  // unlike every other admin/interviewer cancellation — counts toward the
+  // candidate's own cancel limit, since functionally it's the candidate's
+  // own cancellation just performed on their behalf (see cancelCause on the
+  // Interview type, and its use in candidateBlocking.js/
+  // candidateTemplateStatus.js).
+  const handleConfirmCancel = async () => {
+    const iv = cancelTarget;
+    const reason = cancelReasonText.trim();
+    if (!iv || !cancelCause || !reason) return;
+    setCancelling(true);
     try {
+      if (cancelCause === "admin_issue") {
+        const template = templates.find(t => t.id === iv.templateId);
+        const reassigned = await attemptReassignment(iv, template, {
+          reason, cause: "admin_issue",
+          actorUid: currentUser?.uid, actorName: userProfile?.displayName || userProfile?.email || currentUser?.email || "Admin",
+        }).catch(() => null);
+        if (reassigned) {
+          setToast({ message: `Reassigned to ${reassigned.name} instead — the candidate's booking stays as-is.` });
+          setCancelTarget(null);
+          setCancelling(false);
+          return;
+        }
+      }
       if (iv.eventId) {
         await callAppsScript(APPS_SCRIPT_URL, APPS_SCRIPT_SECRET, { action: "cancel", eventId: iv.eventId }).catch(() => {});
       }
-      await markInterviewCancelled(iv.id, { reason: reason.trim(), cancelledBy: "admin" });
+      await markInterviewCancelled(iv.id, { reason, cancelledBy: "admin", cancelCause });
       await freeSlotsForInterview(iv.interviewerId, iv.scheduledDate, iv.scheduledTime, iv.duration).catch(() => {});
 
       // Candidate and interviewer get different wording — the candidate is
@@ -1440,7 +1474,7 @@ export default function InterviewsPage() {
             `Hi {{name}},\n\nThe following interview has been cancelled:\n\n` +
             `Round: ${iv.round || iv.templateName || "Interview"}\n` +
             `Date: ${formatDate(iv.scheduledDate)}\nTime: ${formatTimeLabel(iv.scheduledTime)}\n` +
-            `Reason: ${reason.trim()}\n\n` +
+            `Reason: ${reason}\n\n` +
             `Please log into your dashboard and pick a new slot at your convenience — you'll find it under the Notifications tab.\n\n— NxtWave Team`,
           recipients: [{ email: iv.candidateEmail, name: iv.candidateName || "Candidate" }],
         }).catch(() => {});
@@ -1471,14 +1505,16 @@ export default function InterviewsPage() {
           recipientEmail: iv.interviewerEmail,
           interviewId:    iv.id,
           candidateName:  iv.candidateName,
-          message:        `Your interview with ${iv.candidateName || "a candidate"} on ${formatDate(iv.scheduledDate)} at ${formatTimeLabel(iv.scheduledTime)} was cancelled. Reason: ${reason.trim()}`,
+          message:        `Your interview with ${iv.candidateName || "a candidate"} on ${formatDate(iv.scheduledDate)} at ${formatTimeLabel(iv.scheduledTime)} was cancelled. Reason: ${reason}`,
           status:         "unread",
         }).catch(() => {});
       }
       setToast({ message: "Interview cancelled and both parties notified by email." });
+      setCancelTarget(null);
     } catch (e) {
       setToast({ message: e.message, type: "error" });
     }
+    setCancelling(false);
   };
 
   const handleDelete = async (iv) => {
@@ -2596,6 +2632,19 @@ export default function InterviewsPage() {
                 </td>
                 <td className="px-4 py-3">
                   <Badge value={iv.status} />
+                  {/* Set by attemptReassignment (src/utils/interviewReassignment.js)
+                     when an interviewer/admin cancellation got rescued by
+                     swapping in a different available interviewer at the
+                     same slot instead of actually cancelling — status stays
+                     "scheduled" throughout, so without this badge there'd
+                     be no visible sign anything happened at all. Full detail
+                     (who/when/why) is in this interview's own History. */}
+                  {iv.reassignedCount > 0 && (
+                    <p className="text-[11px] text-teal-600 mt-1 font-medium max-w-[180px] truncate"
+                      title={`Reassigned from ${iv.lastReassignedFromName} to ${iv.lastReassignedToName} — ${iv.lastReassignReason}`}>
+                      Reassigned{iv.reassignedCount > 1 ? ` ×${iv.reassignedCount}` : ""}: {iv.lastReassignedToName}
+                    </p>
+                  )}
                   {(iv.status === "completed" || iv.status === "partially_completed") && iv.resumedFromPartial && (
                     <p className="text-[11px] text-sky-600 mt-1 font-medium" title="Continues an earlier Partially Completed interview — not a full interview for payment purposes">
                       Resumed session
@@ -2852,7 +2901,7 @@ export default function InterviewsPage() {
                     },
                     {
                       label: "Cancel",
-                      onClick: () => handleCancel(iv),
+                      onClick: () => openCancelModal(iv),
                       show: iv.status !== "cancelled" && !isDoneStatus(iv.status) && iv.status !== "no_show" && iv.status !== "dropped_off",
                       danger: true,
                     },
@@ -2936,6 +2985,15 @@ export default function InterviewsPage() {
         reason={correctStatusReason} setReason={setCorrectStatusReason}
         handleCorrectStatus={handleCorrectStatus}
         correcting={correctingStatus}
+      />
+
+      <CancelInterviewModal
+        cancelTarget={cancelTarget}
+        onClose={() => setCancelTarget(null)}
+        cause={cancelCause} setCause={setCancelCause}
+        reason={cancelReasonText} setReason={setCancelReasonText}
+        handleConfirmCancel={handleConfirmCancel}
+        cancelling={cancelling}
       />
 
       <InterviewHistoryModal
