@@ -44,6 +44,32 @@ export interface Vendor {
   id: string;
   name: string;
   createdAt: string;
+  // "invoiced" = a real third-party company NxtWave pays a lump sum to
+  // monthly (they distribute pay to their own panelists internally) — gets
+  // the "Invoice" tab/generation on its own Vendor Dashboard. "individual"
+  // (the default, including every vendor created before this existed) is
+  // just a grouping label with no vendor-level billing of its own — each
+  // of its interviewers sees/generates their own invoice instead, in their
+  // own interviewer portal. See src/utils/payRates.js.
+  billingType?: "invoiced" | "individual";
+}
+
+// Admin-configured pricing table that invoice generation multiplies
+// interview counts against — see src/api/payRates.ts and
+// src/utils/invoiceCalc.js. One doc per (programId, duration, outcome)
+// combination; programId is whatever Program.id this applies to (never a
+// hardcoded enum, so a program added later just needs its own rates added
+// here), duration is minutes, outcome is the only two interview statuses
+// this app currently pays for.
+export interface PayRate {
+  id: string;
+  programId: string;
+  programName: string; // denormalized for display, same reasoning as other snapshots in this app
+  duration: number;
+  outcome: "completed" | "no_show";
+  amount: number;
+  createdAt: string;
+  updatedAt?: string;
 }
 
 // ── Student Queries ───────────────────────────────────────────────────────────

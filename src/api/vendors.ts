@@ -59,6 +59,14 @@ export async function updateVendor(id: string, name: string): Promise<void> {
   await updateDoc(doc(db, "vendors", id), { name: name.trim() });
 }
 
+// Whether this vendor gets its own monthly lump-sum invoice ("invoiced" —
+// a real third-party company) or is just a grouping label whose individual
+// interviewers each get their own invoice instead ("individual", the
+// default). See the Vendor type's own comment and src/utils/payRates.js.
+export async function setVendorBillingType(id: string, billingType: "invoiced" | "individual"): Promise<void> {
+  await updateDoc(doc(db, "vendors", id), { billingType });
+}
+
 // Un-assigns every interviewer currently under this vendor before deleting
 // it — otherwise they'd be left pointing at a vendor id that no longer
 // resolves to anything, which would silently vanish from every filter

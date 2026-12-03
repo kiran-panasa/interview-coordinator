@@ -34,7 +34,7 @@ export default function GeneralTab({
   vendors, users,
   addingVendor, setAddingVendor, newVendorName, setNewVendorName,
   editingVendor, setEditingVendor,
-  handleAddVendor, handleRenameVendor, handleDeleteVendor, openManageVendorMembers,
+  handleAddVendor, handleRenameVendor, handleDeleteVendor, openManageVendorMembers, handleToggleVendorBillingType,
   addingProgram, setAddingProgram, newProgramName, setNewProgramName,
   editingProgram, setEditingProgram,
   handleAddProgram, handleRenameProgram, handleDeleteProgram, deletingProgram,
@@ -399,6 +399,22 @@ export default function GeneralTab({
                     className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-brand-600 px-2 py-1 rounded-lg hover:bg-brand-50 transition-colors">
                     <Users className="w-3.5 h-3.5" />
                     {memberCount} interviewer{memberCount !== 1 ? "s" : ""}
+                  </button>
+                  {/* "Invoiced" = a real company billed one lump sum a
+                     month (gets the Invoice tab on its own Vendor
+                     Dashboard); "Individual" (default) = just a grouping
+                     label — each of its interviewers invoices themselves
+                     instead. See the Vendor type's own comment. */}
+                  <button onClick={() => handleToggleVendorBillingType(v)}
+                    title={v.billingType === "invoiced"
+                      ? "This vendor gets one monthly invoice — click to switch to Individual (each interviewer invoices themselves)."
+                      : "Each of this vendor's interviewers invoices themselves — click to switch to Invoiced (one monthly invoice for this vendor)."}
+                    className={`flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full ring-1 ring-inset transition-colors ${
+                      v.billingType === "invoiced"
+                        ? "bg-emerald-50 text-emerald-700 ring-emerald-200 hover:bg-emerald-100"
+                        : "bg-gray-50 text-gray-500 ring-gray-200 hover:bg-gray-100"
+                    }`}>
+                    {v.billingType === "invoiced" ? "Invoiced" : "Individual"}
                   </button>
                   <button onClick={() => setEditingVendor({ id: v.id, name: v.name })}
                     className="p-1 text-gray-300 hover:text-brand-600 transition-colors">

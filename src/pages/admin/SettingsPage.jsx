@@ -3,13 +3,14 @@ import { useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   Users, SlidersHorizontal, Shield, BookOpen, Sparkles, User as UserIcon,
-  CheckCircle2, Copy, Check, FileSpreadsheet, FileText, UploadCloud, CalendarOff, Search, Target,
+  CheckCircle2, Copy, Check, FileSpreadsheet, FileText, UploadCloud, CalendarOff, Search, Target, IndianRupee,
 } from "lucide-react";
 import UserManagementTab from "../../features/settings/UserManagementTab";
 import GeneralTab from "../../features/settings/GeneralTab";
 import BlockedDatesTab from "../../features/settings/BlockedDatesTab";
 import PreInterviewResourcesTab from "../../features/settings/PreInterviewResourcesTab";
 import SkillMappingTab from "../../features/settings/SkillMappingTab";
+import PayRatesTab from "../../features/settings/PayRatesTab";
 import { parseInvitesCSV, downloadInviteSampleCSV, downloadInviteSampleExcel } from "../../utils/settingsCSV";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "../../firebase";
@@ -20,10 +21,11 @@ import {
   getAllUsers, getInvites,
   getSkills, createSkill, updateSkill, deleteSkill,
   getRounds, createRound, updateRound, deleteRound,
-  getVendors, createVendor, updateVendor, deleteVendor, setVendorMembers, resyncVendorInterviews,
+  getVendors, createVendor, updateVendor, deleteVendor, setVendorMembers, resyncVendorInterviews, setVendorBillingType,
   getPrograms, createProgram, updateProgram, deleteProgram,
   getTemplates, updateTemplate, getCandidates, updateCandidate,
   getBlockedDates, createBlockedDate, updateBlockedDate, deleteBlockedDate,
+  getPayRates, addPayRate, updatePayRate, deletePayRate,
 } from "../../api/firestore";
 import { useAuth } from "../../AuthContext";
 import Modal from "../../components/Modal";
@@ -60,6 +62,7 @@ const SECTIONS = [
   { value: "Blocked Dates",            icon: CalendarOff },
   { value: "Pre-Interview Resources",  icon: FileText },
   { value: "Interviewer Eligibility",  icon: Target },
+  { value: "Pay Rates",                icon: IndianRupee },
 ];
 
 const BLANK_BLOCK = { startDate: "", endDate: "", reason: "" };
@@ -114,6 +117,7 @@ export default function SettingsPage() {
   const [editingRound, setEditingRound] = useState(null);
   const [addingRound,  setAddingRound]  = useState(false);
 
+  const [payRates, setPayRates] = useState([]);
   const [vendors,        setVendors]        = useState([]);
   const [newVendorName,  setNewVendorName]  = useState("");
   const [editingVendor,  setEditingVendor]  = useState(null);
@@ -168,6 +172,7 @@ export default function SettingsPage() {
   const refetchSkills       = () => getSkills().then(setSkills);
   const refetchRounds       = () => getRounds().then(setRounds);
   const refetchVendors      = () => getVendors().then(setVendors);
+  const refetchPayRates     = () => getPayRates().then(setPayRates);
   const refetchPrograms     = () => getPrograms().then(setPrograms);
   const refetchBlockedDates = () => getBlockedDates().then(setBlockedDates);
 
@@ -182,6 +187,7 @@ export default function SettingsPage() {
     getVendors().then(setVendors);
     getPrograms().then(setPrograms);
     getBlockedDates().then(setBlockedDates);
+    getPayRates().then(setPayRates);
   }, []);
 
   // ── User Management handlers ──────────────────────────────────────────────
@@ -539,6 +545,15 @@ export default function SettingsPage() {
     setEditingVendor(null);
   };
 
+  // "invoiced" (a real company billed in a lump sum) vs "individual" (a
+  // grouping label only — each interviewer invoices themselves instead) —
+  // see the Vendor type's own comment.
+  const handleToggleVendorBillingType = async (v) => {
+    const next = v.billingType === "invoiced" ? "individual" : "invoiced";
+    await setVendorBillingType(v.id, next);
+    await refetchVendors();
+  };
+
   const handleDeleteVendor = async (v) => {
     const memberCount = users.filter(u => u.vendorId === v.id).length;
     if (!confirm(`Delete vendor "${v.name}"?${memberCount ? ` Its ${memberCount} interviewer(s) will become unassigned, not removed.` : ""}`)) return;
@@ -546,6 +561,25 @@ export default function SettingsPage() {
     await refetchVendors();
     await refetchUsers();
     setToast({ message: `"${v.name}" removed.` });
+  };
+
+  // ── Pay Rates handlers ─────────────────────────────────────────────────────
+  const handleAddPayRate = async (data) => {
+    // Silently refuses a duplicate (program, duration, outcome) combo —
+    // editing the existing row's amount is "update", not "add another".
+    const dup = payRates.find(r => r.programId === data.programId && r.duration === data.duration && r.outcome === data.outcome);
+    if (dup) { setToast({ message: "A rate for this program, duration and outcome already exists — edit it instead.", type: "error" }); return; }
+    await addPayRate(data);
+    await refetchPayRates();
+  };
+  const handleUpdatePayRateAmount = async (id, amount) => {
+    await updatePayRate(id, amount);
+    await refetchPayRates();
+  };
+  const handleDeletePayRate = async (rate) => {
+    if (!confirm(`Delete the rate for ${rate.programName} · ${rate.duration} min · ${rate.outcome === "completed" ? "Completed" : "No-Show"}?`)) return;
+    await deletePayRate(rate.id);
+    await refetchPayRates();
   };
 
   const openManageVendorMembers = (v) => {
@@ -786,6 +820,7 @@ export default function SettingsPage() {
           editingVendor={editingVendor} setEditingVendor={setEditingVendor}
           handleAddVendor={handleAddVendor} handleRenameVendor={handleRenameVendor}
           handleDeleteVendor={handleDeleteVendor} openManageVendorMembers={openManageVendorMembers}
+          handleToggleVendorBillingType={handleToggleVendorBillingType}
           addingProgram={addingProgram} setAddingProgram={setAddingProgram}
           newProgramName={newProgramName} setNewProgramName={setNewProgramName}
           editingProgram={editingProgram} setEditingProgram={setEditingProgram}
@@ -804,6 +839,15 @@ export default function SettingsPage() {
       {activeSection === "Pre-Interview Resources" && <PreInterviewResourcesTab />}
 
       {activeSection === "Interviewer Eligibility" && <SkillMappingTab />}
+
+      {activeSection === "Pay Rates" && (
+        <PayRatesTab
+          payRates={payRates} programs={programs}
+          handleAddPayRate={handleAddPayRate}
+          handleUpdatePayRateAmount={handleUpdatePayRateAmount}
+          handleDeletePayRate={handleDeletePayRate}
+        />
+      )}
 
       {/* ── Invite Modal ── */}
       <Modal open={showInviteModal} onClose={() => { setShowInviteModal(false); setSavedInvite(null); }} title="Invite">
