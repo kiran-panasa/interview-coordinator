@@ -1,18 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
-import { IndianRupee, Plus, Building2, UserX, ChevronDown, X, History } from "lucide-react";
+import { IndianRupee, Plus, Building2, ChevronDown, X, History } from "lucide-react";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { PAYABLE_OUTCOMES } from "../../types";
 import { rateKeyFor, resolveCurrentPayRates, historyFor } from "../../utils/payRateHistory";
 
-// Same reserved pseudo-vendor-id as VendorDirectoryPage.jsx/
-// VendorDashboardPage.jsx — "every active interviewer with no vendor set at
-// all." Not a real vendors/{id} doc, so it's appended here as a synthetic
-// entry rather than coming back from the vendors prop — always
-// "Individual" (there's no company behind it to ever invoice), so it gets
-// a rate card the same shape as any other Individual vendor's.
-const NO_VENDOR_ID = "__none__";
-const NO_VENDOR_PSEUDO = { id: NO_VENDOR_ID, name: "No Vendor", billingType: "individual" };
 
 // The two most common durations shown by default — never a hard limit,
 // just a starting point. "+ Duration" adds any custom length an admin
@@ -171,7 +163,7 @@ function AddColumnMenu({ label, options, onAdd }) {
 // once that all deliberately share the same price (e.g. Academy + Edge +
 // NIAT all at ₹1,000 for 60 min), rather than adding them one at a time as
 // separate rows.
-function AddProgramGroupMenu({ options, onAdd }) {
+function AddProgramGroupMenu({ options, onAdd, small }) {
   const [open, setOpen] = useState(false);
   const [anchorRef, style] = usePopoverPlacement(open);
   const [selected, setSelected] = useState([]);
@@ -186,8 +178,8 @@ function AddProgramGroupMenu({ options, onAdd }) {
   return (
     <div className="inline-block">
       <button ref={anchorRef} onClick={() => setOpen(o => !o)}
-        className="flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
-        <Plus className="w-3 h-3" /> Add Program <ChevronDown className="w-3 h-3" />
+        className={`flex items-center gap-1 font-semibold text-brand-600 hover:underline ${small ? "text-[10px]" : "text-xs"}`}>
+        <Plus className="w-3 h-3" /> {small ? "Program" : "Add Program"} <ChevronDown className="w-3 h-3" />
       </button>
       {open && style && (
         <>
@@ -238,21 +230,29 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
   const [outcomes, setOutcomes] = useState(() => PAYABLE_OUTCOMES.filter(o => o === "completed" || existingOutcomes.includes(o)));
   const [addingDuration, setAddingDuration] = useState(false);
   const [newDuration, setNewDuration] = useState("");
-  // Opt-in only — absent entirely (the default for every vendor) means the
-  // grid behaves exactly as it always has, one row per duration. "+ Add
-  // Program" turns a duration into its own Program × Duration block when
-  // the SAME duration+outcome genuinely needs different pricing depending
-  // on which program it was for (e.g. Academy 90 min Completed paid
-  // differently from Edge 90 min Completed) — see PayRate.programIds. Each
-  // "group" is one or more programs sharing a single price (picked together
-  // in one "+ Add Program"), so `programGroups` is an array of arrays.
-  const [programGroups, setProgramGroups] = useState(() => {
-    const byKey = new Map();
+  // Opt-in only — absent entirely (the default for every duration) means
+  // the grid behaves exactly as it always has, one row per duration. "+ Add
+  // Program" (now per-DURATION, not scope-wide — 60 min and 90 min can be
+  // split completely differently: e.g. 60 min shared across every program,
+  // but 90 min priced separately per program) turns one duration into its
+  // own Program row-block when the SAME duration+outcome genuinely needs
+  // different pricing depending on which program it was for (e.g. Edge 90
+  // min paid ₹1,100, Academy 90 min paid ₹1,700) — see PayRate.programIds.
+  // Each "group" is one or more programs sharing a single price (picked
+  // together in one "+ Add Program"), so this is duration -> array of
+  // groups -> array of programs.
+  const [durationProgramGroups, setDurationProgramGroups] = useState(() => {
+    const byDuration = {};
     currentRates.filter(r => r.programIds && r.programIds.length).forEach(r => {
       const key = [...r.programIds].sort().join(",");
-      if (!byKey.has(key)) byKey.set(key, r.programIds.map((id, i) => ({ id, name: r.programNames?.[i] || id })));
+      byDuration[r.duration] = byDuration[r.duration] || new Map();
+      if (!byDuration[r.duration].has(key)) {
+        byDuration[r.duration].set(key, r.programIds.map((id, i) => ({ id, name: r.programNames?.[i] || id })));
+      }
     });
-    return [...byKey.values()];
+    const result = {};
+    Object.keys(byDuration).forEach(d => { result[d] = [...byDuration[d].values()]; });
+    return result;
   });
 
   const sameIdSet = (a, b) => a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
@@ -277,6 +277,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
     if (affected.length > 0 && !confirm(`"${d} min" has ${affected.length} rate(s) set — remove the column and delete them (and their history)?`)) return;
     affected.forEach(r => deleteRateKey(r.rateKey));
     setDurations(cur => cur.filter(x => x !== d));
+    setDurationProgramGroups(cur => { const n = { ...cur }; delete n[d]; return n; });
   };
   const removeOutcome = (o) => {
     const affected = currentRates.filter(r => r.outcome === o);
@@ -284,26 +285,38 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
     affected.forEach(r => deleteRateKey(r.rateKey));
     setOutcomes(cur => cur.filter(x => x !== o));
   };
-  const removeProgramGroup = (group) => {
+  const addProgramGroupForDuration = (duration, ids) => {
+    const group = ids.map(id => allPrograms.find(p => p.id === id));
+    setDurationProgramGroups(cur => ({ ...cur, [duration]: [...(cur[duration] || []), group] }));
+  };
+  const removeProgramGroupForDuration = (duration, group) => {
     const ids = group.map(p => p.id);
     const label = group.map(p => p.name).join(", ");
-    const affected = currentRates.filter(r => sameIdSet(r.programIds || [], ids));
-    if (affected.length > 0 && !confirm(`"${label}" has ${affected.length} rate(s) set — remove it and delete them (and their history)?`)) return;
+    const affected = currentRates.filter(r => r.duration === duration && sameIdSet(r.programIds || [], ids));
+    if (affected.length > 0 && !confirm(`"${label}" (${duration} min) has ${affected.length} rate(s) set — remove it and delete them (and their history)?`)) return;
     affected.forEach(r => deleteRateKey(r.rateKey));
-    setProgramGroups(cur => cur.filter(g => g !== group));
+    setDurationProgramGroups(cur => ({ ...cur, [duration]: (cur[duration] || []).filter(g => g !== group) }));
   };
 
   const outcomeOptions = PAYABLE_OUTCOMES.filter(o => !outcomes.includes(o)).map(o => ({ value: o, label: STATUS_LABELS[o] || o }));
-  // A program already in some group can't join another in the same scope —
-  // there'd be no way to tell which group's price should apply to it.
-  const usedProgramIds = new Set(programGroups.flatMap(g => g.map(p => p.id)));
-  const programOptions = (allPrograms || []).filter(p => !usedProgramIds.has(p.id)).map(p => ({ value: p.id, label: p.name }));
+  // A program already in one of THIS duration's groups can't join another
+  // group for the same duration — there'd be no way to tell which group's
+  // price should apply to it. Independent per duration, so the same
+  // program can still be its own group under a DIFFERENT duration.
+  const programOptionsFor = (duration) => {
+    const used = new Set((durationProgramGroups[duration] || []).flatMap(g => g.map(p => p.id)));
+    return (allPrograms || []).filter(p => !used.has(p.id)).map(p => ({ value: p.id, label: p.name }));
+  };
 
-  // One row per duration, times Program GROUP when it's in use for this scope.
-  const groupList = programGroups.length ? programGroups : [null];
+  const hasAnyProgramGroups = Object.values(durationProgramGroups).some(arr => arr && arr.length > 0);
+  // One row per duration, times that duration's OWN program groups (or one
+  // plain row if it has none) — independent per duration, not shared
+  // scope-wide, so splitting 90 min by program never touches 60 min.
   const rows = [];
-  groupList.forEach(group => {
-    durations.forEach(duration => rows.push({ group, duration }));
+  durations.forEach(duration => {
+    const groups = durationProgramGroups[duration] || [];
+    if (groups.length === 0) rows.push({ duration, group: null });
+    else groups.forEach(group => rows.push({ duration, group }));
   });
 
   return (
@@ -311,7 +324,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
       <table className="text-xs">
         <thead>
           <tr>
-            {programGroups.length > 0 && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Program</th>}
+            {hasAnyProgramGroups && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Program</th>}
             <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Duration</th>
             {outcomes.map(o => (
               <th key={o} className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">
@@ -330,32 +343,38 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
         <tbody className="divide-y divide-gray-50">
           {rows.map(({ group, duration }, rowIdx) => {
             const groupIds = group ? group.map(p => p.id) : null;
-            const groupKeyStr = groupIds ? groupIds.slice().sort().join(",") : "any";
             const completedRate = rateFor(duration, "completed", groupIds);
             const prevRow = rows[rowIdx - 1];
-            const prevGroupKeyStr = prevRow ? (prevRow.group ? prevRow.group.map(p => p.id).slice().sort().join(",") : "any") : null;
-            const isNewProgramBlock = rowIdx === 0 || prevGroupKeyStr !== groupKeyStr;
+            const isNewDurationBlock = rowIdx === 0 || prevRow.duration !== duration;
             return (
-              <tr key={`${groupKeyStr}-${duration}`}>
-                {programGroups.length > 0 && (
+              <tr key={`${duration}-${groupIds ? groupIds.slice().sort().join(",") : "any"}`}>
+                {hasAnyProgramGroups && (
                   <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
-                    {isNewProgramBlock ? (
+                    {group && (
                       <span className="inline-flex items-center gap-1">
                         {group.map(p => p.name).join(", ")}
-                        <button onClick={() => removeProgramGroup(group)} title="Remove this program group" className="text-gray-300 hover:text-red-500 transition-colors">
+                        <button onClick={() => removeProgramGroupForDuration(duration, group)} title="Remove this program group" className="text-gray-300 hover:text-red-500 transition-colors">
                           <X className="w-3 h-3" />
                         </button>
                       </span>
-                    ) : ""}
+                    )}
                   </td>
                 )}
-                <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
-                  <span className="inline-flex items-center gap-1">
-                    {duration} min
-                    <button onClick={() => removeDuration(duration)} title="Remove this duration row" className="text-gray-300 hover:text-red-500 transition-colors">
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
+                <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap align-top">
+                  {isNewDurationBlock && (
+                    <>
+                      <span className="inline-flex items-center gap-1">
+                        {duration} min
+                        <button onClick={() => removeDuration(duration)} title="Remove this duration row" className="text-gray-300 hover:text-red-500 transition-colors">
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                      <div className="mt-1 normal-case">
+                        <AddProgramGroupMenu options={programOptionsFor(duration)} small
+                          onAdd={ids => addProgramGroupForDuration(duration, ids)} />
+                      </div>
+                    </>
+                  )}
                 </td>
                 {outcomes.map(o => {
                   const rate = rateFor(duration, o, groupIds);
@@ -390,18 +409,12 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
           </button>
         )}
         <AddColumnMenu label="Add Outcome" options={outcomeOptions} onAdd={o => setOutcomes(cur => [...cur, o])} />
-        {/* Opt-in only — most vendors never need this, so it only shows up
-           as another quiet "+" control, same footing as Duration/Outcome,
-           not a prominent toggle. Picks one or more programs at once, since
-           several can deliberately share the same price. */}
-        <AddProgramGroupMenu options={programOptions}
-          onAdd={ids => setProgramGroups(cur => [...cur, ids.map(id => allPrograms.find(p => p.id === id))])} />
       </div>
     </div>
   );
 }
 
-function VendorCard({ v, isNoVendor, rates, panelists, allPrograms, handleAddPayRate, handleDeletePayRateKey, delay }) {
+function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handleDeletePayRateKey, delay }) {
   const isInvoiced = v.billingType === "invoiced";
 
   // Curried per scope (the flat vendor-level rate, or one specific
@@ -423,20 +436,15 @@ function VendorCard({ v, isNoVendor, rates, panelists, allPrograms, handleAddPay
 
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay }}
-      className={`bg-white rounded-[1.75rem] border shadow-soft p-5 ${isNoVendor ? "border-dashed border-gray-200" : "border-gray-100"}`}>
+      className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft p-5">
       <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
         <p className="text-sm font-bold text-gray-800 flex items-center gap-2">
-          {isNoVendor ? <UserX className="w-4 h-4 text-gray-400" /> : <Building2 className="w-4 h-4 text-gray-400" />} {v.name}
-          {/* "No Vendor" is always "individual" (there's no company behind
-             it to ever invoice) — the badge only means something for a
-             REAL vendor, where it's an admin choice between the two. */}
-          {!isNoVendor && (
-            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
-              isInvoiced ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-gray-50 text-gray-500 ring-gray-200"
-            }`}>
-              {isInvoiced ? "Invoiced" : "Individual"}
-            </span>
-          )}
+          <Building2 className="w-4 h-4 text-gray-400" /> {v.name}
+          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
+            isInvoiced ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-gray-50 text-gray-500 ring-gray-200"
+          }`}>
+            {isInvoiced ? "Invoiced" : "Individual"}
+          </span>
         </p>
       </div>
       {isInvoiced ? (
@@ -487,17 +495,17 @@ export default function PayRatesTab({ payRates, vendors, users, allPrograms, han
       {vendors.length === 0 ? (
         <p className="text-xs text-gray-400">No vendors defined yet — add one under Settings → General first.</p>
       ) : (
-        [...vendors, NO_VENDOR_PSEUDO].map((v, i) => {
-          const isNoVendor = v.id === NO_VENDOR_ID;
+        // "No Vendor" (every active interviewer with no vendor set at all)
+        // deliberately has no card here — it still gets its own read-only
+        // Rate Card + Invoice generation on its own pseudo-dashboard at
+        // Admin → Vendor Dashboards → No Vendor, same as every real vendor.
+        vendors.map((v, i) => {
           const rates = payRates.filter(r => r.vendorId === v.id);
-          // "No Vendor" panelists have no vendorId at all rather than one
-          // matching a real doc — same check getInterviewersWithoutVendor
-          // (api/vendors.ts) uses.
           const panelists = users.filter(u =>
-            (isNoVendor ? !u.vendorId : u.vendorId === v.id) && (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active"
+            u.vendorId === v.id && (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active"
           );
           return (
-            <VendorCard key={v.id} v={v} isNoVendor={isNoVendor} rates={rates} panelists={panelists} allPrograms={allPrograms}
+            <VendorCard key={v.id} v={v} rates={rates} panelists={panelists} allPrograms={allPrograms}
               handleAddPayRate={handleAddPayRate} handleDeletePayRateKey={handleDeletePayRateKey}
               delay={i * 0.03}
             />

@@ -69,31 +69,40 @@ function Card({ children, className = "" }) {
 function ReadOnlyRateGrid({ vendorId, rates, panelists }) {
   const currentRates = resolveCurrentPayRates(rates);
   if (!currentRates.length) return <p className="text-xs text-gray-400">No rates set yet.</p>;
-  const durations = [...new Set(currentRates.map(r => r.duration))].sort((a, b) => a - b);
   const outcomes = PAYABLE_OUTCOMES.filter(o => currentRates.some(r => r.outcome === o));
   // Program is denormalized straight onto the rate doc (programIds/
   // programNames), so this needs no separate Programs fetch of its own —
-  // only shown at all once the admin's opted this vendor into it via
+  // only shown at all once the admin's opted a duration into it via
   // "+ Add Program" (see PayRatesTab.jsx). Several programs can
   // deliberately share one price (one "group"), so this groups by the same
-  // sorted-id key PayRatesTab.jsx's own grid uses, not one program at a time.
+  // sorted-id key PayRatesTab.jsx's own grid uses, not one program at a
+  // time — and independently PER DURATION (one duration can be split by
+  // program while another isn't), so rows are built straight from which
+  // (panelist, duration, group) combos actually have rates, never a blind
+  // cross product that would show a program split for a duration that was
+  // never actually priced differently per program.
   const sameIdSet = (a, b) => a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
-  const groupEntries = [...new Map(
-    currentRates.filter(r => r.programIds && r.programIds.length).map(r => {
-      const key = [...r.programIds].sort().join(",");
-      return [key, r.programIds.map((id, i) => ({ id, name: r.programNames?.[i] || id }))];
-    })
-  ).values()];
-  const hasPrograms = groupEntries.length > 0;
+  const hasPrograms = currentRates.some(r => r.programIds && r.programIds.length);
   const rateFor = (d, o, ivrId, groupIds) => currentRates.find(r => r.duration === d && r.outcome === o
     && (ivrId == null || r.interviewerId === ivrId)
     && (groupIds == null ? !(r.programIds && r.programIds.length) : sameIdSet(r.programIds || [], groupIds)));
   const panelistList = panelists ? panelists.filter(p => currentRates.some(r => r.interviewerId === p.id)) : [null];
-  const groupList = hasPrograms ? groupEntries : [null];
   const rows = [];
   panelistList.forEach(panelist => {
-    groupList.forEach(group => {
-      durations.forEach(duration => rows.push({ panelist, group, duration }));
+    const ivrId = panelist?.id;
+    const scopedRates = currentRates.filter(r => (ivrId == null ? !r.interviewerId : r.interviewerId === ivrId));
+    const durationsForScope = [...new Set(scopedRates.map(r => r.duration))].sort((a, b) => a - b);
+    durationsForScope.forEach(duration => {
+      const groupsByKey = new Map();
+      scopedRates.filter(r => r.duration === duration).forEach(r => {
+        const key = r.programIds && r.programIds.length ? [...r.programIds].sort().join(",") : "any";
+        if (!groupsByKey.has(key)) {
+          groupsByKey.set(key, r.programIds && r.programIds.length
+            ? r.programIds.map((id, i) => ({ id, name: r.programNames?.[i] || id }))
+            : null);
+        }
+      });
+      [...groupsByKey.values()].forEach(group => rows.push({ panelist, group, duration }));
     });
   });
   return (
