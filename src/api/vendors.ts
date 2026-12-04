@@ -48,9 +48,9 @@ export function subscribeToVendors(callback: (vendors: Vendor[]) => void): () =>
   );
 }
 
-export async function createVendor(name: string): Promise<string> {
+export async function createVendor(name: string, billingType: "invoiced" | "individual"): Promise<string> {
   const ref = await addDoc(collection(db, "vendors"), {
-    name: name.trim(), createdAt: new Date().toISOString(),
+    name: name.trim(), billingType, createdAt: new Date().toISOString(),
   });
   return ref.id;
 }

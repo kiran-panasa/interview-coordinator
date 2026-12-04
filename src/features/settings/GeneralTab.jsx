@@ -33,6 +33,7 @@ export default function GeneralTab({
   handleAddRound, handleRenameRound, handleDeleteRound,
   vendors, users,
   addingVendor, setAddingVendor, newVendorName, setNewVendorName,
+  newVendorBillingType, setNewVendorBillingType,
   editingVendor, setEditingVendor,
   handleAddVendor, handleRenameVendor, handleDeleteVendor, openManageVendorMembers, handleToggleVendorBillingType,
   addingProgram, setAddingProgram, newProgramName, setNewProgramName,
@@ -429,15 +430,35 @@ export default function GeneralTab({
             })}
           </div>
           {addingVendor ? (
-            <input
-              autoFocus
-              value={newVendorName}
-              onChange={e => setNewVendorName(e.target.value)}
-              onKeyDown={e => { if (e.key === "Enter") handleAddVendor(); if (e.key === "Escape") { setAddingVendor(false); setNewVendorName(""); } }}
-              onBlur={() => { if (!newVendorName.trim()) { setAddingVendor(false); setNewVendorName(""); } }}
-              placeholder="Vendor name…"
-              className="text-xs border border-brand-400 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand-400 w-48"
-            />
+            <div className="flex items-center gap-2">
+              <input
+                autoFocus
+                value={newVendorName}
+                onChange={e => setNewVendorName(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") handleAddVendor(); if (e.key === "Escape") { setAddingVendor(false); setNewVendorName(""); } }}
+                placeholder="Vendor name…"
+                className="text-xs border border-brand-400 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand-400 w-48"
+              />
+              {/* Must be chosen up front, not defaulted — a real
+                 invoiced company and a grouping-only label need different
+                 Pay Rate cards from the moment the vendor exists. */}
+              <select
+                value={newVendorBillingType}
+                onChange={e => setNewVendorBillingType(e.target.value)}
+                className="text-xs font-semibold border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand-400 bg-white text-gray-600"
+              >
+                <option value="individual">Individual</option>
+                <option value="invoiced">Invoiced</option>
+              </select>
+              <button onClick={handleAddVendor}
+                className="text-xs font-semibold text-white bg-brand-600 rounded-lg px-3 py-1.5 hover:bg-brand-700 transition-colors">
+                Add
+              </button>
+              <button onClick={() => { setAddingVendor(false); setNewVendorName(""); setNewVendorBillingType("individual"); }}
+                className="text-xs font-semibold text-gray-400 hover:text-gray-600 px-1">
+                Cancel
+              </button>
+            </div>
           ) : (
             <button onClick={() => setAddingVendor(true)}
               className="flex items-center gap-1 text-xs font-semibold text-brand-600 border border-dashed border-brand-300 rounded-full px-3 py-1 hover:bg-brand-50 transition-colors">

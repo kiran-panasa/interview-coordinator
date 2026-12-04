@@ -121,6 +121,7 @@ export default function SettingsPage() {
   const [payRates, setPayRates] = useState([]);
   const [vendors,        setVendors]        = useState([]);
   const [newVendorName,  setNewVendorName]  = useState("");
+  const [newVendorBillingType, setNewVendorBillingType] = useState("individual");
   const [editingVendor,  setEditingVendor]  = useState(null);
   const [addingVendor,   setAddingVendor]   = useState(false);
   // The interviewer roster being edited for one vendor — { id, name } while
@@ -533,9 +534,10 @@ export default function SettingsPage() {
   const handleAddVendor = async () => {
     const name = newVendorName.trim();
     if (!name) return;
-    await createVendor(name);
+    await createVendor(name, newVendorBillingType);
     await refetchVendors();
     setNewVendorName("");
+    setNewVendorBillingType("individual");
     setAddingVendor(false);
   };
 
@@ -822,6 +824,7 @@ export default function SettingsPage() {
           vendors={vendors} users={users}
           addingVendor={addingVendor} setAddingVendor={setAddingVendor}
           newVendorName={newVendorName} setNewVendorName={setNewVendorName}
+          newVendorBillingType={newVendorBillingType} setNewVendorBillingType={setNewVendorBillingType}
           editingVendor={editingVendor} setEditingVendor={setEditingVendor}
           handleAddVendor={handleAddVendor} handleRenameVendor={handleRenameVendor}
           handleDeleteVendor={handleDeleteVendor} openManageVendorMembers={openManageVendorMembers}
