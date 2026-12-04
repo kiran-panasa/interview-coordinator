@@ -253,13 +253,15 @@ export default function VendorDashboardPage() {
   };
 
   const initials = (userProfile?.displayName || userProfile?.email || "?").trim().charAt(0).toUpperCase();
-  // "No Vendor" has no real vendor doc, so no rate card of its own to show
-  // — the Invoice/Pay tab is only meaningful for a genuine vendor. Shown
-  // for both billing types now (not invoiced-only), since an "individual"
-  // vendor still has its own panelists' rates worth viewing — just no
-  // invoice generation, see isInvoicedVendor below.
-  const visibleNav = isNoVendor ? NAV : [...NAV, INVOICE_NAV_ITEM];
-  const isInvoicedVendor = vendor?.billingType === "invoiced";
+  // Shown for every vendor, "No Vendor" included — its rates are filed
+  // under the same reserved NO_VENDOR_ID (see Settings → Pay Rates'
+  // NO_VENDOR_PSEUDO), so there's a real Rate Card to show even though
+  // there's no actual vendors/{id} doc behind it. Never invoiced (there's
+  // no company behind it to ever bill), so it only ever shows the
+  // read-only per-panelist Rate Card below, same as any other Individual
+  // vendor — no invoice generation/history section.
+  const visibleNav = [...NAV, INVOICE_NAV_ITEM];
+  const isInvoicedVendor = !isNoVendor && vendor?.billingType === "invoiced";
   // Every rate filed under this vendor — a flat set (invoiced) or one row
   // per panelist (individual), see the PayRate type's own comment.
   const thisVendorRates = payRates.filter(r => r.vendorId === vendorId);

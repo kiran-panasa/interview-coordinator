@@ -1,11 +1,20 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { IndianRupee, Plus, Trash2, Pencil, Building2 } from "lucide-react";
+import { IndianRupee, Plus, Trash2, Pencil, Building2, UserX } from "lucide-react";
 import { DURATIONS } from "../../constants/durations";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { PAYABLE_OUTCOMES } from "../../types";
 
 const inputCls = "text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand-400 bg-white text-gray-700";
+
+// Same reserved pseudo-vendor-id as VendorDirectoryPage.jsx/
+// VendorDashboardPage.jsx — "every active interviewer with no vendor set at
+// all." Not a real vendors/{id} doc, so it's appended here as a synthetic
+// entry rather than coming back from the vendors prop — always
+// "Individual" (there's no company behind it to ever invoice), so it gets
+// a rate card the same shape as any other Individual vendor's.
+const NO_VENDOR_ID = "__none__";
+const NO_VENDOR_PSEUDO = { id: NO_VENDOR_ID, name: "No Vendor", billingType: "individual" };
 
 function RateRow({ rate, showPanelist, onEdit, onDelete }) {
   const [editing, setEditing] = useState(false);
@@ -134,20 +143,26 @@ export default function PayRatesTab({ payRates, vendors, users, handleAddPayRate
       {vendors.length === 0 ? (
         <p className="text-xs text-gray-400">No vendors defined yet — add one under Settings → General first.</p>
       ) : (
-        vendors.map((v, i) => {
+        [...vendors, NO_VENDOR_PSEUDO].map((v, i) => {
+          const isNoVendor = v.id === NO_VENDOR_ID;
           const isInvoiced = v.billingType === "invoiced";
           const rates = payRates.filter(r => r.vendorId === v.id);
           const sorted = [...rates].sort((a, b) =>
             (a.interviewerName || "").localeCompare(b.interviewerName || "") || a.duration - b.duration || a.outcome.localeCompare(b.outcome)
           );
-          const vendorPanelists = users.filter(u => u.vendorId === v.id && (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active");
+          // "No Vendor" panelists have no vendorId at all rather than one
+          // matching a real doc — same check getInterviewersWithoutVendor
+          // (api/vendors.ts) uses.
+          const vendorPanelists = users.filter(u =>
+            (isNoVendor ? !u.vendorId : u.vendorId === v.id) && (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active"
+          );
 
           return (
             <motion.div key={v.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: i * 0.03 }}
-              className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft p-5">
+              className={`bg-white rounded-[1.75rem] border shadow-soft p-5 ${isNoVendor ? "border-dashed border-gray-200" : "border-gray-100"}`}>
               <div className="flex items-center justify-between mb-1">
                 <p className="text-sm font-bold text-gray-800 flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-gray-400" /> {v.name}
+                  {isNoVendor ? <UserX className="w-4 h-4 text-gray-400" /> : <Building2 className="w-4 h-4 text-gray-400" />} {v.name}
                   <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
                     isInvoiced ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-gray-50 text-gray-500 ring-gray-200"
                   }`}>
