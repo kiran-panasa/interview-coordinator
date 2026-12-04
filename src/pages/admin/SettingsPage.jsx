@@ -27,6 +27,7 @@ import {
   getBlockedDates, createBlockedDate, updateBlockedDate, deleteBlockedDate,
   getPayRates, addPayRateRevision, deletePayRateKey,
 } from "../../api/firestore";
+import { rateKeyFor } from "../../utils/payRateHistory";
 import { useAuth } from "../../AuthContext";
 import Modal from "../../components/Modal";
 import Toast from "../../components/Toast";
@@ -173,7 +174,6 @@ export default function SettingsPage() {
   const refetchSkills       = () => getSkills().then(setSkills);
   const refetchRounds       = () => getRounds().then(setRounds);
   const refetchVendors      = () => getVendors().then(setVendors);
-  const refetchPayRates     = () => getPayRates().then(setPayRates);
   const refetchPrograms     = () => getPrograms().then(setPrograms);
   const refetchBlockedDates = () => getBlockedDates().then(setBlockedDates);
 
@@ -568,17 +568,29 @@ export default function SettingsPage() {
   // ── Pay Rates handlers ─────────────────────────────────────────────────────
   // A rate is never edited in place — this always adds a NEW revision (see
   // the PayRate type's own comment), effective from today, even when a
-  // current one already exists for this exact cell.
+  // current one already exists for this exact cell. Updates local state
+  // directly from the just-written data instead of a full refetchPayRates()
+  // round trip — two cells saved close together (e.g. a 90-min Program
+  // split's two groups entered back to back) used to race: whichever
+  // refetch's network response happened to land LAST won, and could
+  // overwrite the other's just-added rate with a snapshot read before it
+  // existed, making it vanish from the screen despite having saved fine.
   const handleAddPayRate = async (data) => {
-    await addPayRateRevision(data, currentUser.uid);
-    await refetchPayRates();
+    const effectiveFrom = new Date().toISOString().slice(0, 10);
+    const id = await addPayRateRevision(data, currentUser.uid);
+    const newRate = {
+      id, ...data,
+      rateKey: rateKeyFor(data.vendorId, data.interviewerId, data.duration, data.outcome, data.programIds),
+      effectiveFrom, createdAt: new Date().toISOString(), createdBy: currentUser.uid,
+    };
+    setPayRates(cur => [...cur, newRate]);
   };
   // Wipes a cell's entire history — used when a cell is blanked back to
   // "unpaid" or its whole Duration/Outcome column is removed (PayRatesTab
   // confirms first in both cases).
   const handleDeletePayRateKey = async (rateKey) => {
     await deletePayRateKey(rateKey);
-    await refetchPayRates();
+    setPayRates(cur => cur.filter(r => r.rateKey !== rateKey));
   };
 
   const openManageVendorMembers = (v) => {
