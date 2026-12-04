@@ -65,22 +65,24 @@ export const PAYABLE_OUTCOMES: InterviewStatus[] = [
 
 // Admin-configured pricing table that invoice generation multiplies
 // interview counts against — see src/api/payRates.ts and
-// src/utils/invoiceCalc.js. Scoped by WHO is being paid, not by program
-// (different vendors negotiate different rates for the same kind of
-// interview, so pricing has to key off that, not off which program the
-// interview happened to be for):
-// - scope "vendor": this vendor's own rate for this (duration, outcome) —
-//   only vendors with billingType "invoiced" get their own rate set, used
-//   to price that vendor's own monthly invoice.
-// - scope "individual": ONE shared rate set for every individually-paid
-//   interviewer (every "individual"-billingType vendor/grouping and "No
-//   Vendor" alike) — there's no separate company contract to differ by, so
-//   one rate card covers all of them.
+// src/utils/invoiceCalc.js. Every rate is filed under a vendor
+// (Settings → Pay Rates shows one card per vendor), but what it actually
+// MEANS depends on that vendor's own billingType (Vendor.billingType):
+// - "invoiced" vendor: a flat rate for this (duration, outcome) — no
+//   interviewerId — prices that vendor's own single monthly invoice,
+//   regardless of which of its panelists did the interview.
+// - "individual" vendor (the default/grouping-only kind): interviewerId is
+//   REQUIRED — one specific panelist's own rate, since there's no company
+//   contract behind the group to price as a whole. Looked up by
+//   interviewerId alone when computing that person's own invoice (phase 3),
+//   independent of whether they're still filed under the same vendor by
+//   the time they generate it.
 export interface PayRate {
   id: string;
-  scope: "vendor" | "individual";
-  vendorId?: string; // only when scope === "vendor"
-  vendorName?: string; // denormalized for display, only when scope === "vendor"
+  vendorId: string;
+  vendorName: string; // denormalized for display, same reasoning as other snapshots in this app
+  interviewerId?: string; // required for an "individual"-billingType vendor's rate, absent for "invoiced"
+  interviewerName?: string;
   duration: number;
   outcome: InterviewStatus;
   amount: number;

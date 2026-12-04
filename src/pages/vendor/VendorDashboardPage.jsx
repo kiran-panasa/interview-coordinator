@@ -253,17 +253,25 @@ export default function VendorDashboardPage() {
   };
 
   const initials = (userProfile?.displayName || userProfile?.email || "?").trim().charAt(0).toUpperCase();
-  const visibleNav = vendor?.billingType === "invoiced" ? [...NAV, INVOICE_NAV_ITEM] : NAV;
+  // "No Vendor" has no real vendor doc, so no rate card of its own to show
+  // — the Invoice/Pay tab is only meaningful for a genuine vendor. Shown
+  // for both billing types now (not invoiced-only), since an "individual"
+  // vendor still has its own panelists' rates worth viewing — just no
+  // invoice generation, see isInvoicedVendor below.
+  const visibleNav = isNoVendor ? NAV : [...NAV, INVOICE_NAV_ITEM];
+  const isInvoicedVendor = vendor?.billingType === "invoiced";
+  // Every rate filed under this vendor — a flat set (invoiced) or one row
+  // per panelist (individual), see the PayRate type's own comment.
+  const thisVendorRates = payRates.filter(r => r.vendorId === vendorId);
 
   // Only a preview until Save Invoice is clicked — freely recalculable
   // (different period, rate card just edited) with zero side effects.
   const invoiceInterviews = interviews.filter(iv => iv.scheduledDate >= invoicePeriodFrom && iv.scheduledDate <= invoicePeriodTo);
-  // Only THIS vendor's own negotiated rates apply to its own invoice — see
-  // the PayRate type's own comment on why pricing is scoped per vendor,
-  // not shared/program-based.
-  const vendorPayRates = payRates.filter(r => r.scope === "vendor" && r.vendorId === vendorId);
   const handleCalculateInvoice = () => {
-    setInvoicePreview(computeInvoice(invoiceInterviews, vendorPayRates));
+    // Only the flat (no interviewerId) rates apply to the ONE lump invoice
+    // an "invoiced" vendor gets — an "individual" vendor never reaches this
+    // (no Calculate button shown), its panelists price their own.
+    setInvoicePreview(computeInvoice(invoiceInterviews, thisVendorRates.filter(r => !r.interviewerId)));
   };
   const handleSaveInvoice = async () => {
     if (!invoicePreview) return;
@@ -875,7 +883,37 @@ export default function VendorDashboardPage() {
                     <h1 className="text-xl font-bold text-gray-900 tracking-tight">Invoice</h1>
                   </div>
 
-                  {isAdminBrowsing && (
+                  {/* Read-only — rates themselves are only ever edited in
+                     Settings → Pay Rates (admin-only route to begin with).
+                     Shown to both admin-browsing and the real vendor
+                     contact, for both billing types — this vendor's own
+                     flat rate (invoiced) or its panelists' own individual
+                     rates (individual), so either side can see exactly
+                     what's being paid without needing to ask. */}
+                  <Card className="p-5">
+                    <p className="text-sm font-bold text-gray-800 mb-3">Rate Card</p>
+                    {thisVendorRates.length === 0 ? (
+                      <p className="text-xs text-gray-400">No rates set for this vendor yet.</p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {thisVendorRates.map(rate => (
+                          <div key={rate.id} className="flex items-center gap-3 border border-gray-100 rounded-xl px-3 py-2 text-xs">
+                            {!isInvoicedVendor && (
+                              <span className="font-semibold text-gray-700 w-36 truncate" title={rate.interviewerName}>{rate.interviewerName}</span>
+                            )}
+                            <span className="font-semibold text-gray-700 w-16">{rate.duration} min</span>
+                            <span className="font-semibold text-gray-600 bg-gray-50 ring-1 ring-inset ring-gray-200 px-2 py-0.5 rounded-full w-36 text-center truncate">
+                              {rate.outcome}
+                            </span>
+                            <span className="flex-1" />
+                            <span className="font-bold text-gray-800">₹{rate.amount.toLocaleString("en-IN")}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </Card>
+
+                  {isAdminBrowsing && isInvoicedVendor && (
                     <Card className="p-5">
                       <p className="text-sm font-bold text-gray-800 mb-3">Generate a new invoice</p>
                       <div className="flex items-center gap-2 flex-wrap mb-3">
@@ -907,6 +945,7 @@ export default function VendorDashboardPage() {
                     </Card>
                   )}
 
+                  {isInvoicedVendor && (
                   <div>
                     <p className="text-sm font-bold text-gray-800 mb-3">Past invoices</p>
                     {pastInvoices.length === 0 ? (
@@ -933,6 +972,7 @@ export default function VendorDashboardPage() {
                       </div>
                     )}
                   </div>
+                  )}
                 </div>
               )}
             </>

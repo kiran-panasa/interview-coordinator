@@ -566,11 +566,11 @@ export default function SettingsPage() {
 
   // ── Pay Rates handlers ─────────────────────────────────────────────────────
   const handleAddPayRate = async (data) => {
-    // Silently refuses a duplicate (scope[+vendor], duration, outcome)
+    // Silently refuses a duplicate (vendor[+panelist], duration, outcome)
     // combo — editing the existing row's amount is "update", not "add
     // another".
     const dup = payRates.find(r =>
-      r.scope === data.scope && (data.scope !== "vendor" || r.vendorId === data.vendorId)
+      r.vendorId === data.vendorId && (r.interviewerId || null) === (data.interviewerId || null)
       && r.duration === data.duration && r.outcome === data.outcome
     );
     if (dup) { setToast({ message: "A rate for this duration and outcome already exists here — edit it instead.", type: "error" }); return; }
@@ -847,7 +847,7 @@ export default function SettingsPage() {
 
       {activeSection === "Pay Rates" && (
         <PayRatesTab
-          payRates={payRates} vendors={vendors}
+          payRates={payRates} vendors={vendors} users={users}
           handleAddPayRate={handleAddPayRate}
           handleUpdatePayRateAmount={handleUpdatePayRateAmount}
           handleDeletePayRate={handleDeletePayRate}
