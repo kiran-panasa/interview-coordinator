@@ -145,18 +145,19 @@ function AddColumnMenu({ label, options, onAdd }) {
   );
 }
 
-// A full Duration × Outcome pricing grid — for ONE scope (an "Invoiced"
-// vendor's own flat rate, panelists === null) or for EVERY panelist in an
-// "Individual" vendor at once (panelists is the full list, each getting its
-// own row per duration, with a Panelist column) — every cell independently
-// editable, so setting a full set ("60 min Completed, 60 min No-Show, 60
-// min Partially Completed, ... 90 min [same set]") for one or many
-// panelists is just clicking through a table instead of repeating a form.
-// `rates` is this vendor's FULL revision history (every past and present
-// amount) — the grid itself only ever displays/edits the CURRENT one per
-// cell (resolveCurrentPayRates), using the rest purely for each cell's own
-// history list.
-function RateGrid({ vendorId, rates, panelists, allPrograms, onUpsertCell, deleteRateKey }) {
+// A full Duration × Outcome pricing grid for exactly ONE scope — an
+// "Invoiced" vendor's own flat rate (interviewerId null), or ONE specific
+// panelist's own rates in an "Individual" vendor (interviewerId set). Every
+// scope gets its OWN independent Duration/Outcome/Program controls — one
+// panelist's "+ Add Duration"/"×" never touches another panelist's rows,
+// since each is its own instance of this component with its own local
+// state (VendorCard renders one per panelist instead of one merged table,
+// precisely so removing a row/column for one panelist can never remove it
+// for anyone else). `rates` is already pre-filtered to just this scope's
+// FULL revision history (every past and present amount) — the grid itself
+// only ever displays/edits the CURRENT one per cell (resolveCurrentPayRates),
+// using the rest purely for each cell's own history list.
+function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsertCell, deleteRateKey }) {
   const currentRates = resolveCurrentPayRates(rates);
   const existingDurations = [...new Set(currentRates.map(r => r.duration))];
   const existingOutcomes = [...new Set(currentRates.map(r => r.outcome))];
@@ -179,9 +180,8 @@ function RateGrid({ vendorId, rates, panelists, allPrograms, onUpsertCell, delet
     currentRates.filter(r => r.programId).map(r => [r.programId, { id: r.programId, name: r.programName }])
   ).values()]);
 
-  const rateFor = (duration, outcome, interviewerId, programId) =>
+  const rateFor = (duration, outcome, programId) =>
     currentRates.find(r => r.duration === duration && r.outcome === outcome
-      && (interviewerId == null || r.interviewerId === interviewerId)
       && (programId == null || r.programId === programId));
 
   const commitNewDuration = () => {
@@ -218,17 +218,11 @@ function RateGrid({ vendorId, rates, panelists, allPrograms, onUpsertCell, delet
   const outcomeOptions = PAYABLE_OUTCOMES.filter(o => !outcomes.includes(o)).map(o => ({ value: o, label: STATUS_LABELS[o] || o }));
   const programOptions = (allPrograms || []).filter(p => !programs.some(x => x.id === p.id)).map(p => ({ value: p.id, label: p.name }));
 
-  // One row per duration, times whichever of Panelist/Program are active
-  // for this vendor — both are opt-in dimensions (Panelist from the
-  // vendor's own billingType, Program from "+ Add Program"), built once so
-  // both the table body and "no panelists yet" fallback share it.
-  const panelistList = panelists || [null];
+  // One row per duration, times Program when it's in use for this scope.
   const programList = programs.length ? programs : [null];
   const rows = [];
-  panelistList.forEach(panelist => {
-    programList.forEach(program => {
-      durations.forEach(duration => rows.push({ panelist, program, duration }));
-    });
+  programList.forEach(program => {
+    durations.forEach(duration => rows.push({ program, duration }));
   });
 
   return (
@@ -236,7 +230,6 @@ function RateGrid({ vendorId, rates, panelists, allPrograms, onUpsertCell, delet
       <table className="text-xs">
         <thead>
           <tr>
-            {panelists && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Panelist</th>}
             {programs.length > 0 && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Program</th>}
             <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Duration</th>
             {outcomes.map(o => (
@@ -254,23 +247,13 @@ function RateGrid({ vendorId, rates, panelists, allPrograms, onUpsertCell, delet
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-50">
-          {rows.map(({ panelist, program, duration }, rowIdx) => {
-            const ivrId = panelist?.id;
+          {rows.map(({ program, duration }, rowIdx) => {
             const progId = program?.id;
-            const completedRate = rateFor(duration, "completed", ivrId, progId);
+            const completedRate = rateFor(duration, "completed", progId);
             const prevRow = rows[rowIdx - 1];
-            const isNewPanelistBlock = rowIdx === 0 || prevRow.panelist?.id !== ivrId;
-            const isNewProgramBlock = isNewPanelistBlock || prevRow.program?.id !== progId;
+            const isNewProgramBlock = rowIdx === 0 || prevRow.program?.id !== progId;
             return (
-              <tr key={`${ivrId || "flat"}-${progId || "any"}-${duration}`}>
-                {panelists && (
-                  <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
-                    {/* Only shown on this panelist's first row, so the name
-                       reads once per block instead of repeating next to
-                       every duration. */}
-                    {isNewPanelistBlock ? (panelist.displayName || panelist.email) : ""}
-                  </td>
-                )}
+              <tr key={`${progId || "any"}-${duration}`}>
                 {programs.length > 0 && (
                   <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
                     {isNewProgramBlock ? (
@@ -292,8 +275,8 @@ function RateGrid({ vendorId, rates, panelists, allPrograms, onUpsertCell, delet
                   </span>
                 </td>
                 {outcomes.map(o => {
-                  const rate = rateFor(duration, o, ivrId, progId);
-                  const key = rateKeyFor(vendorId, ivrId, duration, o, progId);
+                  const rate = rateFor(duration, o, progId);
+                  const key = rateKeyFor(vendorId, interviewerId, duration, o, progId);
                   return (
                     <td key={o} className="px-3 py-1.5 text-right">
                       <RateCell
@@ -301,7 +284,7 @@ function RateGrid({ vendorId, rates, panelists, allPrograms, onUpsertCell, delet
                         history={rate ? historyFor(rates, key) : []}
                         isCompletedColumn={o === "completed"}
                         completedAmount={o === "completed" ? null : (completedRate?.amount ?? null)}
-                        onChange={(amt, pct) => onUpsertCell(duration, o, rate, amt, pct, ivrId, program)}
+                        onChange={(amt, pct) => onUpsertCell(duration, o, rate, amt, pct, program)}
                       />
                     </td>
                   );
@@ -336,16 +319,19 @@ function RateGrid({ vendorId, rates, panelists, allPrograms, onUpsertCell, delet
 function VendorCard({ v, isNoVendor, rates, panelists, allPrograms, handleAddPayRate, handleDeletePayRateKey, delay }) {
   const isInvoiced = v.billingType === "invoiced";
 
-  const upsertCell = (duration, outcome, existingRate, amount, percentOfCompleted, interviewerId, program) => {
+  // Curried per scope (the flat vendor-level rate, or one specific
+  // panelist) so each SingleScopeGrid instance's own onChange calls always
+  // write with the right interviewerId baked in, without that grid needing
+  // to know or pass it back itself.
+  const upsertCellFor = (panelist) => (duration, outcome, existingRate, amount, percentOfCompleted, program) => {
     if (amount == null) {
       if (existingRate) handleDeletePayRateKey(existingRate.rateKey);
       return;
     }
-    const panelist = interviewerId ? panelists.find(p => p.id === interviewerId) : null;
     handleAddPayRate({
       vendorId: v.id, vendorName: v.name, duration, outcome, amount,
       ...(percentOfCompleted != null ? { percentOfCompleted } : {}),
-      ...(isInvoiced ? {} : { interviewerId: panelist?.id, interviewerName: panelist?.displayName || panelist?.email || "—" }),
+      ...(isInvoiced ? {} : { interviewerId: panelist.id, interviewerName: panelist.displayName || panelist.email || "—" }),
       ...(program ? { programId: program.id, programName: program.name } : {}),
     });
   };
@@ -364,11 +350,27 @@ function VendorCard({ v, isNoVendor, rates, panelists, allPrograms, handleAddPay
         </p>
       </div>
       {isInvoiced ? (
-        <RateGrid vendorId={v.id} rates={rates} panelists={null} allPrograms={allPrograms} onUpsertCell={upsertCell} deleteRateKey={handleDeletePayRateKey} />
+        <SingleScopeGrid vendorId={v.id} interviewerId={null} rates={rates} allPrograms={allPrograms}
+          onUpsertCell={upsertCellFor(null)} deleteRateKey={handleDeletePayRateKey} />
       ) : panelists.length === 0 ? (
         <p className="text-xs text-gray-400">No active interviewers here yet.</p>
       ) : (
-        <RateGrid vendorId={v.id} rates={rates} panelists={panelists} allPrograms={allPrograms} onUpsertCell={upsertCell} deleteRateKey={handleDeletePayRateKey} />
+        // One independent grid per panelist — each with its own Duration/
+        // Outcome/Program controls, so removing a row/column for one
+        // panelist can never remove it for another.
+        <div className="space-y-5">
+          {panelists.map((p, i) => (
+            <div key={p.id} className={i > 0 ? "pt-5 border-t border-gray-100" : ""}>
+              <p className="text-xs font-bold text-gray-600 mb-2">{p.displayName || p.email}</p>
+              <SingleScopeGrid vendorId={v.id} interviewerId={p.id}
+                rates={rates.filter(r => r.interviewerId === p.id)}
+                allPrograms={allPrograms}
+                onUpsertCell={upsertCellFor(p)}
+                deleteRateKey={handleDeletePayRateKey}
+              />
+            </div>
+          ))}
+        </div>
       )}
     </motion.div>
   );
@@ -380,9 +382,9 @@ function VendorCard({ v, isNoVendor, rates, panelists, allPrograms, handleAddPay
 // card per vendor, shape driven by that vendor's own billingType: an
 // "Invoiced" vendor (a real company contract) gets ONE flat Duration ×
 // Outcome grid; an "Individual" vendor (the default — just a grouping
-// label, each panelist paid on their own) gets every one of its panelists
-// listed together in the same grid (a Panelist column), since there's no
-// company-wide price to set.
+// label, each panelist paid on their own) gets one independent grid per
+// panelist instead, since there's no company-wide price to set and no
+// panelist's own Duration/Outcome choices should affect another's.
 export default function PayRatesTab({ payRates, vendors, users, allPrograms, handleAddPayRate, handleDeletePayRateKey }) {
   return (
     <div className="space-y-5">
@@ -392,8 +394,9 @@ export default function PayRatesTab({ payRates, vendors, users, allPrograms, han
         </h2>
         <p className="text-xs text-gray-400 mt-1 max-w-2xl">
           What each interview outcome pays, by Duration — multiplied against actual interview counts to generate
-          invoices. An "Invoiced" vendor gets one flat grid; an "Individual" vendor's grid lists every one of its
-          panelists together instead, since there's no single company price to set. Billing type is set under
+          invoices. An "Invoiced" vendor gets one flat grid; an "Individual" vendor gets one independent grid per
+          panelist instead, since there's no single company price to set — removing a Duration/Outcome only ever
+          affects that one panelist. Billing type is set under
           Settings → General → Vendors. Click any cell to set its price — type a plain amount, or "30%" to price it
           as a percentage of that row's own Completed rate. Blank means unpaid. "×" next to a Duration/Outcome
           removes it (and any rates already set there, after confirming). Changing an already-priced cell never
