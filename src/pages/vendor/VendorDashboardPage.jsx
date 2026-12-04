@@ -71,16 +71,31 @@ function ReadOnlyRateGrid({ vendorId, rates, panelists }) {
   if (!currentRates.length) return <p className="text-xs text-gray-400">No rates set yet.</p>;
   const durations = [...new Set(currentRates.map(r => r.duration))].sort((a, b) => a - b);
   const outcomes = PAYABLE_OUTCOMES.filter(o => currentRates.some(r => r.outcome === o));
-  const rateFor = (d, o, ivrId) => currentRates.find(r => r.duration === d && r.outcome === o && (ivrId == null || r.interviewerId === ivrId));
-  const rows = panelists
-    ? panelists.filter(p => currentRates.some(r => r.interviewerId === p.id)).flatMap(p => durations.map(d => ({ panelist: p, duration: d })))
-    : durations.map(d => ({ panelist: null, duration: d }));
+  // Program is denormalized straight onto the rate doc (programId/
+  // programName), so this needs no separate Programs fetch of its own —
+  // only shown at all once the admin's opted this vendor into it via
+  // "+ Add Program" (see PayRatesTab.jsx).
+  const programEntries = [...new Map(
+    currentRates.filter(r => r.programId).map(r => [r.programId, { id: r.programId, name: r.programName }])
+  ).values()];
+  const hasPrograms = programEntries.length > 0;
+  const rateFor = (d, o, ivrId, progId) => currentRates.find(r => r.duration === d && r.outcome === o
+    && (ivrId == null || r.interviewerId === ivrId) && (progId == null || r.programId === progId));
+  const panelistList = panelists ? panelists.filter(p => currentRates.some(r => r.interviewerId === p.id)) : [null];
+  const programList = hasPrograms ? programEntries : [null];
+  const rows = [];
+  panelistList.forEach(panelist => {
+    programList.forEach(program => {
+      durations.forEach(duration => rows.push({ panelist, program, duration }));
+    });
+  });
   return (
     <div className="overflow-x-auto">
       <table className="text-xs">
         <thead>
           <tr>
             {panelists && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">Panelist</th>}
+            {hasPrograms && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">Program</th>}
             <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">Duration</th>
             {outcomes.map(o => (
               <th key={o} className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">
@@ -90,19 +105,28 @@ function ReadOnlyRateGrid({ vendorId, rates, panelists }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-50">
-          {rows.map(({ panelist, duration: d }, rowIdx) => {
+          {rows.map(({ panelist, program, duration: d }, rowIdx) => {
             const ivrId = panelist?.id;
+            const progId = program?.id;
+            const prevRow = rows[rowIdx - 1];
+            const isNewPanelistBlock = rowIdx === 0 || prevRow.panelist?.id !== ivrId;
+            const isNewProgramBlock = isNewPanelistBlock || prevRow.program?.id !== progId;
             return (
-              <tr key={`${ivrId || "flat"}-${d}`}>
+              <tr key={`${ivrId || "flat"}-${progId || "any"}-${d}`}>
                 {panelists && (
                   <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
-                    {rowIdx === 0 || rows[rowIdx - 1].panelist?.id !== ivrId ? (panelist.displayName || panelist.email) : ""}
+                    {isNewPanelistBlock ? (panelist.displayName || panelist.email) : ""}
+                  </td>
+                )}
+                {hasPrograms && (
+                  <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
+                    {isNewProgramBlock ? program.name : ""}
                   </td>
                 )}
                 <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">{d} min</td>
                 {outcomes.map(o => {
-                  const r = rateFor(d, o, ivrId);
-                  const key = rateKeyFor(vendorId, ivrId, d, o);
+                  const r = rateFor(d, o, ivrId, progId);
+                  const key = rateKeyFor(vendorId, ivrId, d, o, progId);
                   return (
                     <td key={o} className="px-3 py-1.5 text-right font-bold text-gray-800 whitespace-nowrap">
                       {r ? (

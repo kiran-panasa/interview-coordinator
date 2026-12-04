@@ -94,6 +94,17 @@ export interface PayRate {
   vendorName: string; // denormalized for display, same reasoning as other snapshots in this app
   interviewerId?: string; // required for an "individual"-billingType vendor's rate, absent for "invoiced"
   interviewerName?: string;
+  // Optional, per-vendor opt-in (via "+ Add Program" in the Pay Rate Card) —
+  // absent means this rate applies to every program alike, today's default
+  // for every vendor. Set when a vendor needs DIFFERENT pricing for the
+  // same duration+outcome depending on which program the interview was for
+  // (e.g. Academy 90 min Completed paid differently from Edge 90 min
+  // Completed) — see activeRateAsOf (src/utils/payRateHistory.js), which
+  // prefers a program-specific rate over a general one for an interview
+  // whose own programId matches, and falls back to the general rate
+  // otherwise.
+  programId?: string;
+  programName?: string;
   duration: number;
   outcome: InterviewStatus;
   // The actual ₹ value every invoice computation reads (computeInvoice,

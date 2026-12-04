@@ -842,7 +842,7 @@ export default function SettingsPage() {
 
       {activeSection === "Pay Rates" && (
         <PayRatesTab
-          payRates={payRates} vendors={vendors} users={users}
+          payRates={payRates} vendors={vendors} users={users} allPrograms={programs}
           handleAddPayRate={handleAddPayRate}
           handleDeletePayRateKey={handleDeletePayRateKey}
         />

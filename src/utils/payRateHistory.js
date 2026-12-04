@@ -5,8 +5,8 @@
 // [+interviewer], duration, outcome) is a new document sharing the same
 // rateKey, distinguished only by effectiveFrom. Same pattern as
 // ScoringRuleVersion / api/scoringRules.ts.
-export function rateKeyFor(vendorId, interviewerId, duration, outcome) {
-  return `${vendorId}|${interviewerId || ""}|${duration}|${outcome}`;
+export function rateKeyFor(vendorId, interviewerId, duration, outcome, programId) {
+  return `${vendorId}|${interviewerId || ""}|${programId || ""}|${duration}|${outcome}`;
 }
 
 // One rate per rateKey: whichever revision has the latest effectiveFrom
@@ -37,13 +37,23 @@ export function historyFor(payRates, rateKey) {
 // it's since been revised. Matches on interviewerId the same way the old
 // single-rate-per-cell model did: an explicit id must match exactly, while
 // a flat (vendor-level, no interviewerId) rate matches rows with none set.
-export function activeRateAsOf(payRates, duration, outcome, interviewerId, asOfDate) {
-  let best = null;
-  payRates.forEach(r => {
-    if (r.duration !== duration || r.outcome !== outcome) return;
-    if ((r.interviewerId || null) !== (interviewerId || null)) return;
-    if (r.effectiveFrom > asOfDate) return;
-    if (!best || r.effectiveFrom > best.effectiveFrom) best = r;
-  });
-  return best;
+//
+// programId matching is asymmetric, not equality: a rate with NO programId
+// set applies regardless of which program the interview was for (every
+// vendor that's never used "+ Add Program" has only these) — only a rate
+// that itself has a programId narrows to that one program, and when both a
+// general and a program-specific rate are both in force, the
+// program-specific one wins (it's the more deliberate, more recent choice
+// for that program, even if its own effectiveFrom is older).
+export function activeRateAsOf(payRates, duration, outcome, interviewerId, programId, asOfDate) {
+  const candidates = payRates.filter(r =>
+    r.duration === duration && r.outcome === outcome
+    && (r.interviewerId || null) === (interviewerId || null)
+    && r.effectiveFrom <= asOfDate
+    && (!r.programId || r.programId === programId)
+  );
+  if (!candidates.length) return null;
+  const specific = candidates.filter(r => r.programId);
+  const pool = specific.length ? specific : candidates;
+  return pool.reduce((best, r) => (!best || r.effectiveFrom > best.effectiveFrom) ? r : best, null);
 }

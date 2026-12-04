@@ -30,7 +30,7 @@ export function computeInvoice(interviews, payRates) {
     if (!PAYABLE_OUTCOMES.includes(iv.status)) return;
     const duration = iv.duration || 0;
     const asOf = iv.scheduledDate || todayIso;
-    const rate = activeRateAsOf(payRates, duration, iv.status, iv.interviewerId, asOf);
+    const rate = activeRateAsOf(payRates, duration, iv.status, iv.interviewerId, iv.programId, asOf);
     const amount = rate ? rate.amount : 0;
     // Keyed by the SPECIFIC rate revision used, not just duration+outcome —
     // a rate revised partway through the invoice period naturally produces

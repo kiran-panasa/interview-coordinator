@@ -156,7 +156,7 @@ function AddColumnMenu({ label, options, onAdd }) {
 // amount) — the grid itself only ever displays/edits the CURRENT one per
 // cell (resolveCurrentPayRates), using the rest purely for each cell's own
 // history list.
-function RateGrid({ vendorId, rates, panelists, onUpsertCell, deleteRateKey }) {
+function RateGrid({ vendorId, rates, panelists, allPrograms, onUpsertCell, deleteRateKey }) {
   const currentRates = resolveCurrentPayRates(rates);
   const existingDurations = [...new Set(currentRates.map(r => r.duration))];
   const existingOutcomes = [...new Set(currentRates.map(r => r.outcome))];
@@ -169,9 +169,20 @@ function RateGrid({ vendorId, rates, panelists, onUpsertCell, deleteRateKey }) {
   const [outcomes, setOutcomes] = useState(() => PAYABLE_OUTCOMES.filter(o => o === "completed" || existingOutcomes.includes(o)));
   const [addingDuration, setAddingDuration] = useState(false);
   const [newDuration, setNewDuration] = useState("");
+  // Opt-in only — absent entirely (the default for every vendor) means the
+  // grid behaves exactly as it always has, one row per duration. "+ Add
+  // Program" turns a duration into its own Program × Duration block when
+  // the SAME duration+outcome genuinely needs different pricing depending
+  // on which program it was for (e.g. Academy 90 min Completed paid
+  // differently from Edge 90 min Completed) — see PayRate.programId.
+  const [programs, setPrograms] = useState(() => [...new Map(
+    currentRates.filter(r => r.programId).map(r => [r.programId, { id: r.programId, name: r.programName }])
+  ).values()]);
 
-  const rateFor = (duration, outcome, interviewerId) =>
-    currentRates.find(r => r.duration === duration && r.outcome === outcome && (interviewerId == null || r.interviewerId === interviewerId));
+  const rateFor = (duration, outcome, interviewerId, programId) =>
+    currentRates.find(r => r.duration === duration && r.outcome === outcome
+      && (interviewerId == null || r.interviewerId === interviewerId)
+      && (programId == null || r.programId === programId));
 
   const commitNewDuration = () => {
     const n = Number(newDuration);
@@ -197,14 +208,28 @@ function RateGrid({ vendorId, rates, panelists, onUpsertCell, deleteRateKey }) {
     affected.forEach(r => deleteRateKey(r.rateKey));
     setOutcomes(cur => cur.filter(x => x !== o));
   };
+  const removeProgram = (prog) => {
+    const affected = currentRates.filter(r => r.programId === prog.id);
+    if (affected.length > 0 && !confirm(`"${prog.name}" has ${affected.length} rate(s) set — remove it and delete them (and their history)?`)) return;
+    affected.forEach(r => deleteRateKey(r.rateKey));
+    setPrograms(cur => cur.filter(p => p.id !== prog.id));
+  };
 
   const outcomeOptions = PAYABLE_OUTCOMES.filter(o => !outcomes.includes(o)).map(o => ({ value: o, label: STATUS_LABELS[o] || o }));
+  const programOptions = (allPrograms || []).filter(p => !programs.some(x => x.id === p.id)).map(p => ({ value: p.id, label: p.name }));
 
-  // One row per duration (flat grid) or per (panelist, duration) — built
-  // once so both the table body and "no panelists yet" fallback share it.
-  const rows = panelists
-    ? panelists.flatMap(p => durations.map(d => ({ panelist: p, duration: d })))
-    : durations.map(d => ({ panelist: null, duration: d }));
+  // One row per duration, times whichever of Panelist/Program are active
+  // for this vendor — both are opt-in dimensions (Panelist from the
+  // vendor's own billingType, Program from "+ Add Program"), built once so
+  // both the table body and "no panelists yet" fallback share it.
+  const panelistList = panelists || [null];
+  const programList = programs.length ? programs : [null];
+  const rows = [];
+  panelistList.forEach(panelist => {
+    programList.forEach(program => {
+      durations.forEach(duration => rows.push({ panelist, program, duration }));
+    });
+  });
 
   return (
     <div className="overflow-x-auto">
@@ -212,6 +237,7 @@ function RateGrid({ vendorId, rates, panelists, onUpsertCell, deleteRateKey }) {
         <thead>
           <tr>
             {panelists && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Panelist</th>}
+            {programs.length > 0 && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Program</th>}
             <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Duration</th>
             {outcomes.map(o => (
               <th key={o} className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">
@@ -228,17 +254,33 @@ function RateGrid({ vendorId, rates, panelists, onUpsertCell, deleteRateKey }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-50">
-          {rows.map(({ panelist, duration }, rowIdx) => {
+          {rows.map(({ panelist, program, duration }, rowIdx) => {
             const ivrId = panelist?.id;
-            const completedRate = rateFor(duration, "completed", ivrId);
+            const progId = program?.id;
+            const completedRate = rateFor(duration, "completed", ivrId, progId);
+            const prevRow = rows[rowIdx - 1];
+            const isNewPanelistBlock = rowIdx === 0 || prevRow.panelist?.id !== ivrId;
+            const isNewProgramBlock = isNewPanelistBlock || prevRow.program?.id !== progId;
             return (
-              <tr key={`${ivrId || "flat"}-${duration}`}>
+              <tr key={`${ivrId || "flat"}-${progId || "any"}-${duration}`}>
                 {panelists && (
                   <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
                     {/* Only shown on this panelist's first row, so the name
                        reads once per block instead of repeating next to
                        every duration. */}
-                    {rowIdx === 0 || rows[rowIdx - 1].panelist?.id !== ivrId ? (panelist.displayName || panelist.email) : ""}
+                    {isNewPanelistBlock ? (panelist.displayName || panelist.email) : ""}
+                  </td>
+                )}
+                {programs.length > 0 && (
+                  <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
+                    {isNewProgramBlock ? (
+                      <span className="inline-flex items-center gap-1">
+                        {program.name}
+                        <button onClick={() => removeProgram(program)} title="Remove this program" className="text-gray-300 hover:text-red-500 transition-colors">
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ) : ""}
                   </td>
                 )}
                 <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
@@ -250,8 +292,8 @@ function RateGrid({ vendorId, rates, panelists, onUpsertCell, deleteRateKey }) {
                   </span>
                 </td>
                 {outcomes.map(o => {
-                  const rate = rateFor(duration, o, ivrId);
-                  const key = rateKeyFor(vendorId, ivrId, duration, o);
+                  const rate = rateFor(duration, o, ivrId, progId);
+                  const key = rateKeyFor(vendorId, ivrId, duration, o, progId);
                   return (
                     <td key={o} className="px-3 py-1.5 text-right">
                       <RateCell
@@ -259,7 +301,7 @@ function RateGrid({ vendorId, rates, panelists, onUpsertCell, deleteRateKey }) {
                         history={rate ? historyFor(rates, key) : []}
                         isCompletedColumn={o === "completed"}
                         completedAmount={o === "completed" ? null : (completedRate?.amount ?? null)}
-                        onChange={(amt, pct) => onUpsertCell(duration, o, rate, amt, pct, ivrId)}
+                        onChange={(amt, pct) => onUpsertCell(duration, o, rate, amt, pct, ivrId, program)}
                       />
                     </td>
                   );
@@ -282,15 +324,19 @@ function RateGrid({ vendorId, rates, panelists, onUpsertCell, deleteRateKey }) {
           </button>
         )}
         <AddColumnMenu label="Add Outcome" options={outcomeOptions} onAdd={o => setOutcomes(cur => [...cur, o])} />
+        {/* Opt-in only — most vendors never need this, so it only shows up
+           as another quiet "+" control, same footing as Duration/Outcome,
+           not a prominent toggle. */}
+        <AddColumnMenu label="Add Program" options={programOptions} onAdd={pid => setPrograms(cur => [...cur, allPrograms.find(p => p.id === pid)])} />
       </div>
     </div>
   );
 }
 
-function VendorCard({ v, isNoVendor, rates, panelists, handleAddPayRate, handleDeletePayRateKey, delay }) {
+function VendorCard({ v, isNoVendor, rates, panelists, allPrograms, handleAddPayRate, handleDeletePayRateKey, delay }) {
   const isInvoiced = v.billingType === "invoiced";
 
-  const upsertCell = (duration, outcome, existingRate, amount, percentOfCompleted, interviewerId) => {
+  const upsertCell = (duration, outcome, existingRate, amount, percentOfCompleted, interviewerId, program) => {
     if (amount == null) {
       if (existingRate) handleDeletePayRateKey(existingRate.rateKey);
       return;
@@ -300,6 +346,7 @@ function VendorCard({ v, isNoVendor, rates, panelists, handleAddPayRate, handleD
       vendorId: v.id, vendorName: v.name, duration, outcome, amount,
       ...(percentOfCompleted != null ? { percentOfCompleted } : {}),
       ...(isInvoiced ? {} : { interviewerId: panelist?.id, interviewerName: panelist?.displayName || panelist?.email || "—" }),
+      ...(program ? { programId: program.id, programName: program.name } : {}),
     });
   };
 
@@ -317,11 +364,11 @@ function VendorCard({ v, isNoVendor, rates, panelists, handleAddPayRate, handleD
         </p>
       </div>
       {isInvoiced ? (
-        <RateGrid vendorId={v.id} rates={rates} panelists={null} onUpsertCell={upsertCell} deleteRateKey={handleDeletePayRateKey} />
+        <RateGrid vendorId={v.id} rates={rates} panelists={null} allPrograms={allPrograms} onUpsertCell={upsertCell} deleteRateKey={handleDeletePayRateKey} />
       ) : panelists.length === 0 ? (
         <p className="text-xs text-gray-400">No active interviewers here yet.</p>
       ) : (
-        <RateGrid vendorId={v.id} rates={rates} panelists={panelists} onUpsertCell={upsertCell} deleteRateKey={handleDeletePayRateKey} />
+        <RateGrid vendorId={v.id} rates={rates} panelists={panelists} allPrograms={allPrograms} onUpsertCell={upsertCell} deleteRateKey={handleDeletePayRateKey} />
       )}
     </motion.div>
   );
@@ -336,7 +383,7 @@ function VendorCard({ v, isNoVendor, rates, panelists, handleAddPayRate, handleD
 // label, each panelist paid on their own) gets every one of its panelists
 // listed together in the same grid (a Panelist column), since there's no
 // company-wide price to set.
-export default function PayRatesTab({ payRates, vendors, users, handleAddPayRate, handleDeletePayRateKey }) {
+export default function PayRatesTab({ payRates, vendors, users, allPrograms, handleAddPayRate, handleDeletePayRateKey }) {
   return (
     <div className="space-y-5">
       <div>
@@ -351,7 +398,9 @@ export default function PayRatesTab({ payRates, vendors, users, handleAddPayRate
           as a percentage of that row's own Completed rate. Blank means unpaid. "×" next to a Duration/Outcome
           removes it (and any rates already set there, after confirming). Changing an already-priced cell never
           overwrites it — the old amount is kept as history (the small clock icon next to a cell) and stays what
-          every past interview priced out at; only interviews from today forward use the new amount.
+          every past interview priced out at; only interviews from today forward use the new amount. Most vendors
+          never need this, but "+ Add Program" lets a duration/outcome price differently per program (e.g. Academy
+          90 min Completed paid differently from Edge 90 min Completed) when it genuinely has to.
         </p>
       </div>
 
@@ -368,7 +417,7 @@ export default function PayRatesTab({ payRates, vendors, users, handleAddPayRate
             (isNoVendor ? !u.vendorId : u.vendorId === v.id) && (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active"
           );
           return (
-            <VendorCard key={v.id} v={v} isNoVendor={isNoVendor} rates={rates} panelists={panelists}
+            <VendorCard key={v.id} v={v} isNoVendor={isNoVendor} rates={rates} panelists={panelists} allPrograms={allPrograms}
               handleAddPayRate={handleAddPayRate} handleDeletePayRateKey={handleDeletePayRateKey}
               delay={i * 0.03}
             />
