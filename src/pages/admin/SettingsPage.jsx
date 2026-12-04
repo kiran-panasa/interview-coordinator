@@ -577,8 +577,8 @@ export default function SettingsPage() {
     await addPayRate(data);
     await refetchPayRates();
   };
-  const handleUpdatePayRateAmount = async (id, amount) => {
-    await updatePayRate(id, amount);
+  const handleUpdatePayRateAmount = async (id, amount, percentOfCompleted) => {
+    await updatePayRate(id, amount, percentOfCompleted);
     await refetchPayRates();
   };
   const handleDeletePayRate = async (rate) => {

@@ -1,6 +1,6 @@
 import { db } from "../firebase";
 import {
-  collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query,
+  collection, doc, getDocs, addDoc, updateDoc, deleteDoc, deleteField, query,
 } from "firebase/firestore";
 import type { PayRate } from "../types";
 
@@ -22,8 +22,15 @@ export async function addPayRate(data: Omit<PayRate, "id" | "createdAt">): Promi
   return ref.id;
 }
 
-export async function updatePayRate(id: string, amount: number): Promise<void> {
-  await updateDoc(doc(db, "payRates", id), { amount, updatedAt: new Date().toISOString() });
+// percentOfCompleted omitted (not undefined — see the PayRate type's own
+// comment) clears any previously-stored percentage, same as a plain
+// ₹-typed amount should when it overwrites a percentage-derived one.
+export async function updatePayRate(id: string, amount: number, percentOfCompleted?: number): Promise<void> {
+  await updateDoc(doc(db, "payRates", id), {
+    amount,
+    percentOfCompleted: percentOfCompleted != null ? percentOfCompleted : deleteField(),
+    updatedAt: new Date().toISOString(),
+  });
 }
 
 export async function deletePayRate(id: string): Promise<void> {

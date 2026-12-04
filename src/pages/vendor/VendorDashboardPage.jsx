@@ -57,16 +57,24 @@ function Card({ children, className = "" }) {
 // (unlike the admin's own editable grid in Settings → Pay Rates, which
 // always offers every PAYABLE_OUTCOMES column so there's something to
 // click), since nothing here is ever edited from this page.
-function ReadOnlyRateGrid({ rates }) {
+// panelists is null for an "invoiced" vendor's one flat grid; the full
+// panelist list for an "individual" vendor's merged grid (one Panelist
+// column, every panelist's rows together — same shape as the editable
+// grid in Settings → Pay Rates, just read-only here).
+function ReadOnlyRateGrid({ rates, panelists }) {
   if (!rates.length) return <p className="text-xs text-gray-400">No rates set yet.</p>;
   const durations = [...new Set(rates.map(r => r.duration))].sort((a, b) => a - b);
   const outcomes = PAYABLE_OUTCOMES.filter(o => rates.some(r => r.outcome === o));
-  const rateFor = (d, o) => rates.find(r => r.duration === d && r.outcome === o);
+  const rateFor = (d, o, ivrId) => rates.find(r => r.duration === d && r.outcome === o && (ivrId == null || r.interviewerId === ivrId));
+  const rows = panelists
+    ? panelists.filter(p => rates.some(r => r.interviewerId === p.id)).flatMap(p => durations.map(d => ({ panelist: p, duration: d })))
+    : durations.map(d => ({ panelist: null, duration: d }));
   return (
     <div className="overflow-x-auto">
       <table className="text-xs">
         <thead>
           <tr>
+            {panelists && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">Panelist</th>}
             <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">Duration</th>
             {outcomes.map(o => (
               <th key={o} className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">
@@ -76,19 +84,27 @@ function ReadOnlyRateGrid({ rates }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-50">
-          {durations.map(d => (
-            <tr key={d}>
-              <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">{d} min</td>
-              {outcomes.map(o => {
-                const r = rateFor(d, o);
-                return (
-                  <td key={o} className="px-3 py-1.5 text-right font-bold text-gray-800">
-                    {r ? `₹${r.amount.toLocaleString("en-IN")}` : <span className="text-gray-300 font-normal">—</span>}
+          {rows.map(({ panelist, duration: d }, rowIdx) => {
+            const ivrId = panelist?.id;
+            return (
+              <tr key={`${ivrId || "flat"}-${d}`}>
+                {panelists && (
+                  <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
+                    {rowIdx === 0 || rows[rowIdx - 1].panelist?.id !== ivrId ? (panelist.displayName || panelist.email) : ""}
                   </td>
-                );
-              })}
-            </tr>
-          ))}
+                )}
+                <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">{d} min</td>
+                {outcomes.map(o => {
+                  const r = rateFor(d, o, ivrId);
+                  return (
+                    <td key={o} className="px-3 py-1.5 text-right font-bold text-gray-800 whitespace-nowrap">
+                      {r ? `₹${r.amount.toLocaleString("en-IN")}${r.percentOfCompleted != null ? ` (${r.percentOfCompleted}%)` : ""}` : <span className="text-gray-300 font-normal">—</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -939,23 +955,7 @@ export default function VendorDashboardPage() {
                      what's being paid without needing to ask. */}
                   <Card className="p-5">
                     <p className="text-sm font-bold text-gray-800 mb-3">Rate Card</p>
-                    {isInvoicedVendor ? (
-                      <ReadOnlyRateGrid rates={thisVendorRates} />
-                    ) : thisVendorRates.length === 0 ? (
-                      <p className="text-xs text-gray-400">No rates set for this vendor yet.</p>
-                    ) : (
-                      <div className="space-y-4">
-                        {[...new Set(thisVendorRates.map(r => r.interviewerId))].map(ivrId => {
-                          const ivrRates = thisVendorRates.filter(r => r.interviewerId === ivrId);
-                          return (
-                            <div key={ivrId}>
-                              <p className="text-xs font-bold text-gray-600 mb-1.5">{ivrRates[0]?.interviewerName}</p>
-                              <ReadOnlyRateGrid rates={ivrRates} />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <ReadOnlyRateGrid rates={thisVendorRates} panelists={isInvoicedVendor ? null : interviewers} />
                   </Card>
 
                   {isAdminBrowsing && isInvoicedVendor && (

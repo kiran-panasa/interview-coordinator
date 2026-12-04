@@ -85,7 +85,17 @@ export interface PayRate {
   interviewerName?: string;
   duration: number;
   outcome: InterviewStatus;
+  // The actual ₹ value every invoice computation reads (computeInvoice,
+  // InvoiceBreakdown, the printable document) — always present and always
+  // authoritative, regardless of how it was entered.
   amount: number;
+  // Set only when this rate was entered as "NN%" (of that same
+  // duration+scope's own "completed" rate) rather than typed directly —
+  // purely a display/re-entry convenience (PayRatesTab shows "₹300 (30%)"
+  // instead of just "₹300"), computed ONCE at entry time and stored
+  // alongside `amount`. Editing the Completed rate afterward does NOT
+  // retroactively recompute this one — re-enter "NN%" again to refresh it.
+  percentOfCompleted?: number;
   createdAt: string;
   updatedAt?: string;
 }
