@@ -361,19 +361,24 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
                   </td>
                 )}
                 <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap align-top">
+                  {/* The "X min" label itself repeats on every row sharing
+                     this duration (not just the first) so it's never
+                     ambiguous which duration a program row belongs to — the
+                     remove/"+ Program" controls still only show once per
+                     duration block, to avoid repeating them pointlessly. */}
+                  <span className="inline-flex items-center gap-1">
+                    {duration} min
+                    {isNewDurationBlock && (
+                      <button onClick={() => removeDuration(duration)} title="Remove this duration row" className="text-gray-300 hover:text-red-500 transition-colors">
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </span>
                   {isNewDurationBlock && (
-                    <>
-                      <span className="inline-flex items-center gap-1">
-                        {duration} min
-                        <button onClick={() => removeDuration(duration)} title="Remove this duration row" className="text-gray-300 hover:text-red-500 transition-colors">
-                          <X className="w-3 h-3" />
-                        </button>
-                      </span>
-                      <div className="mt-1 normal-case">
-                        <AddProgramGroupMenu options={programOptionsFor(duration)} small
-                          onAdd={ids => addProgramGroupForDuration(duration, ids)} />
-                      </div>
-                    </>
+                    <div className="mt-1 normal-case">
+                      <AddProgramGroupMenu options={programOptionsFor(duration)} small
+                        onAdd={ids => addProgramGroupForDuration(duration, ids)} />
+                    </div>
                   )}
                 </td>
                 {outcomes.map(o => {
