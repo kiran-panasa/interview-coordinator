@@ -5,6 +5,7 @@ import {
   Users, SlidersHorizontal, Shield, BookOpen, Sparkles, User as UserIcon,
   CheckCircle2, Copy, Check, FileSpreadsheet, FileText, UploadCloud, CalendarOff, Search, Target, IndianRupee,
 } from "lucide-react";
+import { ADMIN_SECTIONS } from "../../constants/adminSections";
 import UserManagementTab from "../../features/settings/UserManagementTab";
 import GeneralTab from "../../features/settings/GeneralTab";
 import BlockedDatesTab from "../../features/settings/BlockedDatesTab";
@@ -302,9 +303,16 @@ export default function SettingsPage() {
       email:       u.email || "",
       phone:       u.phone || "",
       role:        u.role || "interviewer",
+      restrictedSections: u.restrictedSections || [],
     });
     setProfileError("");
   };
+  const toggleRestrictedSection = (key) => setProfileForm(f => ({
+    ...f,
+    restrictedSections: f.restrictedSections.includes(key)
+      ? f.restrictedSections.filter(x => x !== key)
+      : [...f.restrictedSections, key],
+  }));
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -352,6 +360,13 @@ export default function SettingsPage() {
       // the table's own inline role dropdown already enforces.
       if (profileForm.role !== profileModal.role && profileModal.id !== currentUser?.uid) {
         otherChanges.role = profileForm.role;
+      }
+      // Same "can't change your own" guard as role above — an admin
+      // restricting their OWN access would have no way to undo it.
+      const prevRestricted = profileModal.restrictedSections || [];
+      if (profileModal.id !== currentUser?.uid
+          && profileForm.restrictedSections.slice().sort().join(",") !== prevRestricted.slice().sort().join(",")) {
+        otherChanges.restrictedSections = profileForm.restrictedSections;
       }
       if (Object.keys(otherChanges).length) await updateUser(profileModal.id, otherChanges);
 
@@ -1122,6 +1137,21 @@ export default function SettingsPage() {
                   className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white cursor-pointer">
                   {ALL_ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                 </select>
+              </div>
+            )}
+
+            {profileModal.id !== currentUser?.uid && profileForm.role === "admin" && (
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1">Restrict Access</label>
+                <p className="text-xs text-gray-400 mb-2">Tick any section this admin should NOT be able to see or open.</p>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 border border-gray-200 rounded-xl p-3 max-h-40 overflow-y-auto">
+                  {ADMIN_SECTIONS.map(s => (
+                    <label key={s.key} className="flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer">
+                      <input type="checkbox" checked={profileForm.restrictedSections.includes(s.key)} onChange={() => toggleRestrictedSection(s.key)} />
+                      {s.label}
+                    </label>
+                  ))}
+                </div>
               </div>
             )}
 

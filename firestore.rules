@@ -35,6 +35,20 @@ service cloud.firestore {
     function hadFullAccessBefore() {
       return request.auth != null && (!callerHasProfile() || isPrivilegedRole());
     }
+    // An admin whose OWN profile has NOT restricted them from this section
+    // (see User.restrictedSections and src/constants/adminSections.js) —
+    // used wherever a rule would otherwise grant blanket "any admin" access,
+    // for the handful of sections whose data cleanly maps to one collection
+    // (invoices; payRates writes, which only ever happen from Settings ->
+    // Pay Rates). Most sections (e.g. Vendor Dashboards, the rest of
+    // Settings) read/write collections shared with other, unrestricted
+    // purposes too, so restricting them is UI-only (AdminLayout.jsx) rather
+    // than enforced here — restricting one of those sections hides the
+    // page, it doesn't lock the underlying data.
+    function isAdminUnrestricted(section) {
+      return callerHasProfile() && callerProfile().role == "admin"
+        && !(section in callerProfile().get("restrictedSections", []));
+    }
 
     // Allow unauthenticated reads on users so the phone-OTP password reset
     // flow can look up an account by phone number before the user is logged in.
@@ -111,7 +125,7 @@ service cloud.firestore {
     // only admin edits the actual rates.
     match /payRates/{rateId} {
       allow read: if callerHasProfile();
-      allow write: if callerHasProfile() && callerProfile().role == "admin";
+      allow write: if isAdminUnrestricted("settings");
     }
 
     // Invoices (src/utils/invoiceCalc.js's frozen output) — admin has full
@@ -127,16 +141,16 @@ service cloud.firestore {
     // else (any other status transition, touching someone else's invoice)
     // falls through to admin-only.
     match /invoices/{invoiceId} {
-      allow read: if (callerHasProfile() && callerProfile().role == "admin")
+      allow read: if isAdminUnrestricted("invoices")
         || (myVendorContactFor() != null && resource.data.scope == "vendor" && resource.data.vendorId == myVendorContactFor())
         || (request.auth != null && resource.data.scope == "individual" && resource.data.interviewerId == request.auth.uid);
-      allow create: if (callerHasProfile() && callerProfile().role == "admin")
+      allow create: if isAdminUnrestricted("invoices")
         || (request.auth != null && request.resource.data.scope == "individual" && request.resource.data.interviewerId == request.auth.uid);
-      allow update: if (callerHasProfile() && callerProfile().role == "admin")
+      allow update: if isAdminUnrestricted("invoices")
         || (resource.data.status == "pending_confirmation" && request.resource.data.status == "confirmed"
             && ((myVendorContactFor() != null && resource.data.scope == "vendor" && resource.data.vendorId == myVendorContactFor())
                 || (request.auth != null && resource.data.scope == "individual" && resource.data.interviewerId == request.auth.uid)));
-      allow delete: if callerHasProfile() && callerProfile().role == "admin";
+      allow delete: if isAdminUnrestricted("invoices");
     }
 
     // Everything else — unchanged from before: any signed-in user, full

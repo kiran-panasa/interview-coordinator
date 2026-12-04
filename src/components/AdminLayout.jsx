@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useNavigate, useLocation, Navigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useAuth } from "../AuthContext";
@@ -10,6 +10,7 @@ import { useActiveAdmins } from "../hooks/queries";
 import { createNotification, markInboundRequestNotified } from "../api/firestore";
 import ErrorBoundary from "./ErrorBoundary";
 import { ROLE_LABELS } from "../constants/roles";
+import { sectionKeyForPath } from "../constants/adminSections";
 import {
   LayoutDashboard, Users, UserCog, FileText, Bell, Inbox,
   CalendarClock, HelpCircle, Settings, Info, LogOut, BarChart3, Building2, Menu, X, PieChart, IndianRupee,
@@ -35,19 +36,31 @@ const ALL_NAV = [
 export default function AdminLayout() {
   const { currentUser, userProfile } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   // Sidebar is a fixed 240px column, fine on desktop but it was permanently
   // eating most of a phone screen's width — below md it's now an off-canvas
   // drawer, toggled by the hamburger in the mobile top bar below.
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const role = userProfile?.role || "admin";
+  const restrictedSections = userProfile?.restrictedSections || [];
   // Additive, not role-gated like the rest of ALL_NAV — appended whenever
   // this admin is ALSO a vendor's contact (see setVendorContact in
   // SettingsPage.jsx), on top of their normal admin nav, not instead of it.
   const nav = useMemo(() => {
-    const base = ALL_NAV.filter(item => item.roles.includes(role));
+    const base = ALL_NAV
+      .filter(item => item.roles.includes(role))
+      .filter(item => !restrictedSections.includes(sectionKeyForPath(item.to)));
     if (!userProfile?.vendorContactFor) return base;
     return [...base, { to: "/vendor/dashboard", label: "Vendor View", icon: Building2 }];
-  }, [role, userProfile?.vendorContactFor]);
+  }, [role, userProfile?.vendorContactFor, restrictedSections.join(",")]);
+  // A restricted section is hidden from the sidebar above, but that alone
+  // doesn't stop someone just typing the URL directly — this blocks that
+  // too, bouncing back to the dashboard instead of rendering the page.
+  // Real data-level enforcement (so a restricted admin can't reach the
+  // underlying data some other way either) lives in firestore.rules for the
+  // collections that actually gate access on admin role.
+  const currentSectionKey = sectionKeyForPath(location.pathname);
+  const isBlocked = restrictedSections.includes(currentSectionKey);
 
   const notifications     = useUnreadUserNotifications(currentUser?.uid);
   const adhocQs           = useAdhocQuestions();
@@ -182,7 +195,7 @@ export default function AdminLayout() {
 
       <main className="md:ml-60 pt-14 md:pt-0 flex-1 min-h-screen min-w-0">
         <ErrorBoundary>
-          <Outlet context={{ adhocQs }} />
+          {isBlocked ? <Navigate to="/admin/dashboard" replace /> : <Outlet context={{ adhocQs }} />}
         </ErrorBoundary>
       </main>
     </div>

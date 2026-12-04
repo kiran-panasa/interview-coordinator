@@ -32,6 +32,16 @@ export interface User {
   // just also get a Vendor Dashboard link in their nav. A brand-new person
   // with role "vendor" and no other role has ONLY this access.
   vendorContactFor?: string | null;
+  // Per-admin, admin-configured list of section keys (see
+  // src/constants/adminSections.js's ADMIN_SECTIONS) this specific admin is
+  // NOT allowed to see — absent/empty means full access, today's default
+  // behavior for every existing admin. Only meaningful for role "admin";
+  // ignored for every other role. Hides the matching nav link AND blocks
+  // direct URL access to that section (see AdminLayout.jsx) — enforced
+  // again in firestore.rules for the sections that actually gate data
+  // access there (not just UI), so it's a real restriction, not just a
+  // hidden button.
+  restrictedSections?: string[];
   createdAt?: string;
 }
 
