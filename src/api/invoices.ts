@@ -1,15 +1,15 @@
 import { db } from "../firebase";
 import {
-  collection, doc, addDoc, getDocs, deleteDoc, query, where,
+  collection, doc, addDoc, getDocs, deleteDoc, updateDoc, query, where,
 } from "firebase/firestore";
 import type { Invoice } from "../types";
 
-// Frozen snapshots only — never updated in place (see the Invoice type's
-// own comment on why) — so the only writes here are create/delete, no
-// update function.
-export async function createInvoice(data: Omit<Invoice, "id" | "generatedAt">): Promise<string> {
+// The frozen NUMBERS (lineItems/total/etc.) are never updated in place
+// (see the Invoice type's own comment on why) — only `status` ever
+// changes afterward, via confirmInvoice/markInvoiceProcessed below.
+export async function createInvoice(data: Omit<Invoice, "id" | "generatedAt" | "status">): Promise<string> {
   const ref = await addDoc(collection(db, "invoices"), {
-    ...data, generatedAt: new Date().toISOString(),
+    ...data, status: "pending_confirmation", generatedAt: new Date().toISOString(),
   });
   return ref.id;
 }
@@ -34,6 +34,36 @@ export async function getInvoicesForInterviewer(interviewerId: string): Promise<
   return snap.docs
     .map(d => ({ id: d.id, ...d.data() } as Invoice))
     .sort((a, b) => b.periodStart.localeCompare(a.periodStart));
+}
+
+// Admin's own centralized Invoices page (AdminInvoicesPage.jsx) — every
+// invoice (both scopes, every vendor/panelist) generated for one exact
+// calendar month, so it can list everything in one place instead of
+// browsing into each vendor's own dashboard one at a time. Relies on the
+// admin bulk-generate flow always using a full calendar month's exact
+// start date (never an arbitrary custom range — that's the vendor's own
+// self-serve "Generate a new invoice" only).
+export async function getInvoicesForMonth(periodStart: string): Promise<Invoice[]> {
+  const snap = await getDocs(query(collection(db, "invoices"), where("periodStart", "==", periodStart)));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() } as Invoice));
+}
+
+// The vendor contact (scope "vendor") or interviewer (scope "individual")
+// this invoice belongs to checking the interview/payment counts are
+// accurate from their end — see the Invoice type's own comment on the
+// status workflow. One-way: never moves back to "pending_confirmation".
+export async function confirmInvoice(id: string, confirmedBy: string): Promise<void> {
+  await updateDoc(doc(db, "invoices", id), {
+    status: "confirmed", confirmedAt: new Date().toISOString(), confirmedBy,
+  });
+}
+
+// Admin marking a confirmed invoice as acted on (payment initiated) —
+// purely a status/bookkeeping flag, no further numbers change.
+export async function markInvoiceProcessed(id: string, processedBy: string): Promise<void> {
+  await updateDoc(doc(db, "invoices", id), {
+    status: "processed", processedAt: new Date().toISOString(), processedBy,
+  });
 }
 
 export async function deleteInvoice(id: string): Promise<void> {

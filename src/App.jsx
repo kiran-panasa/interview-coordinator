@@ -32,6 +32,7 @@ const QuestionsPage      = lazy(() => import("./pages/admin/QuestionsPage"));
 const InterviewerStatsPage = lazy(() => import("./pages/admin/InterviewerStatsPage"));
 const VendorAnalyticsPage  = lazy(() => import("./pages/admin/VendorAnalyticsPage"));
 const VendorDirectoryPage  = lazy(() => import("./pages/admin/VendorDirectoryPage"));
+const AdminInvoicesPage    = lazy(() => import("./pages/admin/AdminInvoicesPage"));
 
 const InterviewerLayout    = lazy(() => import("./components/InterviewerLayout"));
 const InterviewerDashboard = lazy(() => import("./pages/interviewer/Dashboard"));
@@ -158,6 +159,7 @@ function AppRoutes() {
           <Route path="interviewer-stats" element={<InterviewerStatsPage />} />
           <Route path="vendor-analytics" element={<VendorAnalyticsPage />} />
           <Route path="vendor-directory" element={<VendorDirectoryPage />} />
+          <Route path="invoices"    element={<AdminInvoicesPage />} />
           <Route path="about"       element={<AdminAboutPage />} />
         </Route>
 

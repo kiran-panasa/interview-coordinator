@@ -120,16 +120,22 @@ service cloud.firestore {
     // rule above). An interviewer may only read/create their OWN
     // individual invoice (scope "individual", interviewerId match) — self-
     // serve generation from their own portal, same as admin can already do
-    // for them. Nobody updates an invoice in place (frozen by design, see
-    // the Invoice type's own comment) — only create/delete are granted, so
-    // update falls through to denied once this collection is excluded from
-    // the permissive catch-all below.
+    // for them. The frozen NUMBERS never change post-creation, but the
+    // owning vendor contact / interviewer may move their OWN invoice's
+    // status forward exactly once, from "pending_confirmation" to
+    // "confirmed" (see the Invoice type's own status comment) — anything
+    // else (any other status transition, touching someone else's invoice)
+    // falls through to admin-only.
     match /invoices/{invoiceId} {
       allow read: if (callerHasProfile() && callerProfile().role == "admin")
         || (myVendorContactFor() != null && resource.data.scope == "vendor" && resource.data.vendorId == myVendorContactFor())
         || (request.auth != null && resource.data.scope == "individual" && resource.data.interviewerId == request.auth.uid);
       allow create: if (callerHasProfile() && callerProfile().role == "admin")
         || (request.auth != null && request.resource.data.scope == "individual" && request.resource.data.interviewerId == request.auth.uid);
+      allow update: if (callerHasProfile() && callerProfile().role == "admin")
+        || (resource.data.status == "pending_confirmation" && request.resource.data.status == "confirmed"
+            && ((myVendorContactFor() != null && resource.data.scope == "vendor" && resource.data.vendorId == myVendorContactFor())
+                || (request.auth != null && resource.data.scope == "individual" && resource.data.interviewerId == request.auth.uid)));
       allow delete: if callerHasProfile() && callerProfile().role == "admin";
     }
 

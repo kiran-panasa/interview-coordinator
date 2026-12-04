@@ -173,6 +173,15 @@ export interface InvoicePanelistBreakdown {
 // "invoiced" only, generated from that vendor's own "Invoice" tab);
 // "individual" scope = one interviewer's own invoice (any vendor, including
 // "individual"-billingType ones and "No Vendor").
+// Pending confirmation (default on generate) -> Confirmed (the vendor
+// contact, or the interviewer for an "individual" invoice, has checked the
+// interview/payment counts are accurate from their end) -> Processed (admin
+// has acted on it — payment initiated). Each step is a one-way forward
+// transition, set via confirmInvoice/markInvoiceProcessed (api/invoices.ts),
+// never backward — the frozen numbers themselves never change regardless
+// of status.
+export type InvoiceStatus = "pending_confirmation" | "confirmed" | "processed";
+
 export interface Invoice {
   id: string;
   scope: "vendor" | "individual";
@@ -188,6 +197,15 @@ export interface Invoice {
   generatedAt: string;
   generatedBy: string;
   generatedByName: string;
+  // Defaults to "pending_confirmation" on every newly created invoice (see
+  // createInvoice) — absent only on an invoice generated before this status
+  // workflow existed, which every read site treats the same as
+  // "pending_confirmation".
+  status?: InvoiceStatus;
+  confirmedAt?: string;
+  confirmedBy?: string; // uid of the vendor contact / interviewer who confirmed
+  processedAt?: string;
+  processedBy?: string; // admin uid
 }
 
 // ── Student Queries ───────────────────────────────────────────────────────────

@@ -14,7 +14,7 @@ import { getSkills } from "../../api/skills";
 import { getPrograms } from "../../api/programs";
 import { getTemplates } from "../../api/templates";
 import { getPayRates } from "../../api/payRates";
-import { createInvoice, getInvoicesForVendor } from "../../api/invoices";
+import { createInvoice, getInvoicesForVendor, confirmInvoice } from "../../api/invoices";
 import { computeInvoice } from "../../utils/invoiceCalc";
 import { openInvoicePrintWindow } from "../../utils/invoiceDocument";
 import InvoiceBreakdown from "../../features/interviews/InvoiceBreakdown";
@@ -412,6 +412,15 @@ export default function VendorDashboardPage() {
     } finally {
       setSavingInvoice(false);
     }
+  };
+  // The REAL vendor contact confirming their own invoice's interview/
+  // payment counts are accurate (see the Invoice type's own status
+  // comment) — never shown to an admin just browsing this dashboard, since
+  // it's the vendor's own confirmation to give, not admin's to fake on
+  // their behalf.
+  const handleConfirmInvoice = async (inv) => {
+    await confirmInvoice(inv.id, currentUser.uid);
+    setPastInvoices(cur => cur.map(x => x.id === inv.id ? { ...x, status: "confirmed", confirmedAt: new Date().toISOString(), confirmedBy: currentUser.uid } : x));
   };
 
   if (!vendorId) {
@@ -1053,21 +1062,38 @@ export default function VendorDashboardPage() {
                       </Card>
                     ) : (
                       <div className="space-y-2.5">
-                        {pastInvoices.map(inv => (
+                        {pastInvoices.map(inv => {
+                          const status = inv.status || "pending_confirmation";
+                          return (
                           <Card key={inv.id} className="p-4 flex items-center justify-between gap-3 flex-wrap">
                             <div>
                               <p className="text-sm font-bold text-gray-800">{formatDate(inv.periodStart)} – {formatDate(inv.periodEnd)}</p>
                               <p className="text-xs text-gray-400 mt-0.5">Generated {formatDate(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
+                              <span className={`inline-block mt-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
+                                status === "processed" ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                                  : status === "confirmed" ? "bg-brand-50 text-brand-700 ring-brand-200"
+                                  : "bg-amber-50 text-amber-700 ring-amber-200"
+                              }`}>
+                                {status === "processed" ? "Processed" : status === "confirmed" ? "Confirmed" : "Pending your confirmation"}
+                              </span>
                             </div>
                             <div className="flex items-center gap-3">
                               <p className="text-base font-bold text-gray-900">₹{inv.total.toLocaleString("en-IN")}</p>
+                              {!isAdminBrowsing && status === "pending_confirmation" && (
+                                <button onClick={() => handleConfirmInvoice(inv)}
+                                  title="Confirm the interview count and payment amount above are accurate"
+                                  className="text-xs font-semibold text-white bg-brand-600 rounded-full px-3 py-1.5 hover:bg-brand-700 transition-colors">
+                                  Confirm Accurate
+                                </button>
+                              )}
                               <button onClick={() => openInvoicePrintWindow(inv)}
                                 className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
                                 <Printer className="w-3.5 h-3.5" /> Print / PDF
                               </button>
                             </div>
                           </Card>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>
