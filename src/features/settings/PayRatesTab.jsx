@@ -18,10 +18,6 @@ const NO_VENDOR_PSEUDO = { id: NO_VENDOR_ID, name: "No Vendor", billingType: "in
 // just a starting point. "+ Duration" adds any custom length an admin
 // types (there's nothing special about 60/90, just what's typical here).
 const DEFAULT_DURATIONS = [60, 90];
-// Only these three shown by default — the other three (Candidate Drop-Off,
-// Cancelled, Declined) are real options but rarely priced, so they stay out
-// of the way until "+ Add Outcome" brings one in on demand.
-const DEFAULT_OUTCOMES = ["completed", "partially_completed", "no_show"];
 
 // Every past revision of one cell, newest first — a rate is never edited
 // in place (see the PayRate type's own comment), so changing an amount
@@ -165,7 +161,12 @@ function RateGrid({ vendorId, rates, panelists, onUpsertCell, deleteRateKey }) {
   const existingDurations = [...new Set(currentRates.map(r => r.duration))];
   const existingOutcomes = [...new Set(currentRates.map(r => r.outcome))];
   const [durations, setDurations] = useState(() => [...new Set([...DEFAULT_DURATIONS, ...existingDurations])].sort((a, b) => a - b));
-  const [outcomes, setOutcomes] = useState(() => PAYABLE_OUTCOMES.filter(o => DEFAULT_OUTCOMES.includes(o) || existingOutcomes.includes(o)));
+  // "Completed" always shows (every other outcome's "NN%" entry needs it as
+  // a base) — every other outcome only shows if it already has a rate
+  // SOMEWHERE in this table; a genuinely empty column stays out of the way
+  // until "+ Add Outcome" brings it in on demand, and drops out again on
+  // the next load if it's still never been given a rate.
+  const [outcomes, setOutcomes] = useState(() => PAYABLE_OUTCOMES.filter(o => o === "completed" || existingOutcomes.includes(o)));
   const [addingDuration, setAddingDuration] = useState(false);
   const [newDuration, setNewDuration] = useState("");
 
