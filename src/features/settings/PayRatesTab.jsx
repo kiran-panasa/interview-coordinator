@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { IndianRupee, Plus, Building2, UserX, ChevronDown } from "lucide-react";
+import { IndianRupee, Plus, Building2, UserX, ChevronDown, X } from "lucide-react";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { PAYABLE_OUTCOMES } from "../../types";
 
@@ -29,8 +29,11 @@ const DEFAULT_OUTCOMES = ["completed", "partially_completed", "no_show"];
 // already be set, or the % has nothing to compute from) and stored
 // alongside the percentage for display/re-entry; it does not silently
 // recompute later if Completed changes. Clearing back to blank deletes the
-// underlying rate rather than leaving a ₹0 entry around.
-function RateCell({ rate, completedAmount, isCompletedColumn, onChange }) {
+// underlying rate rather than leaving a ₹0 entry around. defaultDraft
+// pre-fills an EMPTY cell with that column's own default "NN%" (set via the
+// header), so accepting it is just a click + Enter instead of retyping the
+// percentage for every single row.
+function RateCell({ rate, completedAmount, isCompletedColumn, defaultDraft, onChange }) {
   const [editing, setEditing] = useState(false);
   const draftFromRate = () => rate ? (rate.percentOfCompleted != null ? `${rate.percentOfCompleted}%` : String(rate.amount)) : "";
   const [draft, setDraft] = useState(draftFromRate);
@@ -72,13 +75,17 @@ function RateCell({ rate, completedAmount, isCompletedColumn, onChange }) {
     );
   }
   return (
-    <button onClick={() => { setDraft(draftFromRate()); setEditing(true); }}
+    <button onClick={() => { setDraft(rate ? draftFromRate() : (defaultDraft || "")); setEditing(true); }}
       className={`text-xs font-bold px-2 py-1 rounded-lg hover:bg-brand-50 transition-colors whitespace-nowrap ${rate ? "text-gray-800" : "text-gray-300"}`}>
       {rate ? (rate.percentOfCompleted != null ? `₹${rate.amount.toLocaleString("en-IN")} (${rate.percentOfCompleted}%)` : `₹${rate.amount.toLocaleString("en-IN")}`) : "—"}
     </button>
   );
 }
 
+// Opens UPWARD (over the table) rather than downward — "+ Add Duration"/
+// "+ Add Outcome" sit at the very bottom of a card that's often already
+// scrolled into view edge-on (a long panelist table), so a menu opening
+// below them used to render off-screen until scrolling further down.
 function AddColumnMenu({ label, options, onAdd }) {
   const [open, setOpen] = useState(false);
   if (options.length === 0) return null;
@@ -89,13 +96,74 @@ function AddColumnMenu({ label, options, onAdd }) {
         <Plus className="w-3 h-3" /> {label} <ChevronDown className="w-3 h-3" />
       </button>
       {open && (
-        <div className="absolute z-10 mt-1 bg-white border border-gray-200 rounded-lg shadow-popover py-1 min-w-[140px]">
-          {options.map(opt => (
-            <button key={opt.value} onClick={() => { onAdd(opt.value); setOpen(false); }}
-              className="block w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50">
-              {opt.label}
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div className="absolute z-20 bottom-full mb-1 bg-white border border-gray-200 rounded-lg shadow-popover py-1 min-w-[140px]">
+            {options.map(opt => (
+              <button key={opt.value} onClick={() => { onAdd(opt.value); setOpen(false); }}
+                className="block w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50">
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// The Completed column's own header is fixed at "100%" (it's the baseline
+// everything else is priced relative to, never editable). Every other
+// outcome's header holds an editable default percentage — click to set
+// "30%" once, and every row's empty cell in that column pre-fills with it
+// (RateCell's defaultDraft) instead of retyping it per panelist/duration;
+// "Apply to all" goes further and actually fills every currently-empty
+// cell in the column in one go (never overwrites a cell that already has
+// its own rate).
+function OutcomeHeader({ outcome, defaultPct, onSetDefaultPct, onApplyAll, onRemove }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(defaultPct != null ? String(defaultPct) : "");
+  const isCompleted = outcome === "completed";
+
+  const commit = () => {
+    setEditing(false);
+    const trimmed = draft.trim();
+    if (trimmed === "") { onSetDefaultPct(null); return; }
+    const n = Number(trimmed);
+    if (isNaN(n) || n < 0) return;
+    onSetDefaultPct(n);
+  };
+
+  return (
+    <div className="inline-flex flex-col items-end gap-0.5">
+      <div className="flex items-center gap-1">
+        <span>{STATUS_LABELS[outcome] || outcome}</span>
+        {onRemove && (
+          <button onClick={onRemove} title="Remove this outcome column" className="text-gray-300 hover:text-red-500 transition-colors">
+            <X className="w-3 h-3" />
+          </button>
+        )}
+      </div>
+      {isCompleted ? (
+        <span className="text-[10px] font-bold text-emerald-600 normal-case tracking-normal">100%</span>
+      ) : editing ? (
+        <input autoFocus value={draft} onChange={e => setDraft(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
+          onBlur={commit}
+          placeholder="e.g. 30"
+          className="w-12 text-[10px] font-bold text-right border-b border-brand-400 focus:outline-none normal-case tracking-normal" />
+      ) : (
+        <div className="flex items-center gap-1.5">
+          <button onClick={() => { setDraft(defaultPct != null ? String(defaultPct) : ""); setEditing(true); }}
+            className="text-[10px] font-bold text-brand-600 normal-case tracking-normal hover:underline">
+            {defaultPct != null ? `${defaultPct}%` : "+ %"}
+          </button>
+          {defaultPct != null && (
+            <button onClick={onApplyAll} title="Fill every empty cell in this column at this %"
+              className="text-[10px] font-semibold text-gray-400 normal-case tracking-normal hover:text-brand-600 hover:underline">
+              Apply to all
             </button>
-          ))}
+          )}
         </div>
       )}
     </div>
@@ -109,16 +177,14 @@ function AddColumnMenu({ label, options, onAdd }) {
 // editable, so setting a full set ("60 min Completed, 60 min No-Show, 60
 // min Partially Completed, ... 90 min [same set]") for one or many
 // panelists is just clicking through a table instead of repeating a form.
-function RateGrid({ rates, panelists, onUpsertCell }) {
+function RateGrid({ rates, panelists, onUpsertCell, deleteRate }) {
   const existingDurations = [...new Set(rates.map(r => r.duration))];
   const existingOutcomes = [...new Set(rates.map(r => r.outcome))];
   const [durations, setDurations] = useState(() => [...new Set([...DEFAULT_DURATIONS, ...existingDurations])].sort((a, b) => a - b));
-  const [outcomes, setOutcomes] = useState(() => {
-    const ordered = PAYABLE_OUTCOMES.filter(o => DEFAULT_OUTCOMES.includes(o) || existingOutcomes.includes(o));
-    return ordered;
-  });
+  const [outcomes, setOutcomes] = useState(() => PAYABLE_OUTCOMES.filter(o => DEFAULT_OUTCOMES.includes(o) || existingOutcomes.includes(o)));
   const [addingDuration, setAddingDuration] = useState(false);
   const [newDuration, setNewDuration] = useState("");
+  const [outcomeDefaultPct, setOutcomeDefaultPct] = useState({});
 
   const rateFor = (duration, outcome, interviewerId) =>
     rates.find(r => r.duration === duration && r.outcome === outcome && (interviewerId == null || r.interviewerId === interviewerId));
@@ -131,6 +197,24 @@ function RateGrid({ rates, panelists, onUpsertCell }) {
     setDurations(d => [...d, n].sort((a, b) => a - b));
   };
 
+  // Removing a duration/outcome that already has real rates deletes them
+  // too (there'd be nowhere left to see or manage them otherwise) — a
+  // plain confirm names exactly how many, same pattern as deleting a
+  // vendor with existing members elsewhere in this app.
+  const removeDuration = (d) => {
+    const affected = rates.filter(r => r.duration === d);
+    if (affected.length > 0 && !confirm(`"${d} min" has ${affected.length} rate(s) set — remove the column and delete them?`)) return;
+    affected.forEach(r => deleteRate(r));
+    setDurations(cur => cur.filter(x => x !== d));
+  };
+  const removeOutcome = (o) => {
+    const affected = rates.filter(r => r.outcome === o);
+    if (affected.length > 0 && !confirm(`"${STATUS_LABELS[o] || o}" has ${affected.length} rate(s) set — remove the column and delete them?`)) return;
+    affected.forEach(r => deleteRate(r));
+    setOutcomes(cur => cur.filter(x => x !== o));
+    setOutcomeDefaultPct(cur => { const n = { ...cur }; delete n[o]; return n; });
+  };
+
   const outcomeOptions = PAYABLE_OUTCOMES.filter(o => !outcomes.includes(o)).map(o => ({ value: o, label: STATUS_LABELS[o] || o }));
 
   // One row per duration (flat grid) or per (panelist, duration) — built
@@ -139,16 +223,34 @@ function RateGrid({ rates, panelists, onUpsertCell }) {
     ? panelists.flatMap(p => durations.map(d => ({ panelist: p, duration: d })))
     : durations.map(d => ({ panelist: null, duration: d }));
 
+  const applyDefaultToAll = (outcome) => {
+    const pct = outcomeDefaultPct[outcome];
+    if (pct == null) return;
+    rows.forEach(({ panelist, duration }) => {
+      const ivrId = panelist?.id;
+      if (rateFor(duration, outcome, ivrId)) return; // never overwrites an existing rate
+      const completedRate = rateFor(duration, "completed", ivrId);
+      if (!completedRate) return; // nothing to compute a % of for this row
+      onUpsertCell(duration, outcome, null, Math.round(completedRate.amount * (pct / 100)), pct, ivrId);
+    });
+  };
+
   return (
     <div className="overflow-x-auto">
       <table className="text-xs">
         <thead>
           <tr>
-            {panelists && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">Panelist</th>}
-            <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">Duration</th>
+            {panelists && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Panelist</th>}
+            <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Duration</th>
             {outcomes.map(o => (
-              <th key={o} className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">
-                {STATUS_LABELS[o] || o}
+              <th key={o} className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">
+                <OutcomeHeader
+                  outcome={o}
+                  defaultPct={outcomeDefaultPct[o]}
+                  onSetDefaultPct={pct => setOutcomeDefaultPct(cur => ({ ...cur, [o]: pct }))}
+                  onApplyAll={() => applyDefaultToAll(o)}
+                  onRemove={outcomes.length > 1 ? () => removeOutcome(o) : null}
+                />
               </th>
             ))}
           </tr>
@@ -167,7 +269,14 @@ function RateGrid({ rates, panelists, onUpsertCell }) {
                     {rowIdx === 0 || rows[rowIdx - 1].panelist?.id !== ivrId ? (panelist.displayName || panelist.email) : ""}
                   </td>
                 )}
-                <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">{duration} min</td>
+                <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1">
+                    {duration} min
+                    <button onClick={() => removeDuration(duration)} title="Remove this duration row" className="text-gray-300 hover:text-red-500 transition-colors">
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                </td>
                 {outcomes.map(o => {
                   const rate = rateFor(duration, o, ivrId);
                   return (
@@ -176,6 +285,7 @@ function RateGrid({ rates, panelists, onUpsertCell }) {
                         rate={rate}
                         isCompletedColumn={o === "completed"}
                         completedAmount={o === "completed" ? null : (completedRate?.amount ?? null)}
+                        defaultDraft={o !== "completed" && outcomeDefaultPct[o] != null ? `${outcomeDefaultPct[o]}%` : ""}
                         onChange={(amt, pct) => onUpsertCell(duration, o, rate, amt, pct, ivrId)}
                       />
                     </td>
@@ -235,11 +345,11 @@ function VendorCard({ v, isNoVendor, rates, panelists, handleAddPayRate, handleU
         </p>
       </div>
       {isInvoiced ? (
-        <RateGrid rates={rates} panelists={null} onUpsertCell={upsertCell} />
+        <RateGrid rates={rates} panelists={null} onUpsertCell={upsertCell} deleteRate={handleDeletePayRate} />
       ) : panelists.length === 0 ? (
         <p className="text-xs text-gray-400">No active interviewers here yet.</p>
       ) : (
-        <RateGrid rates={rates} panelists={panelists} onUpsertCell={upsertCell} />
+        <RateGrid rates={rates} panelists={panelists} onUpsertCell={upsertCell} deleteRate={handleDeletePayRate} />
       )}
     </motion.div>
   );
@@ -266,8 +376,9 @@ export default function PayRatesTab({ payRates, vendors, users, handleAddPayRate
           invoices. An "Invoiced" vendor gets one flat grid; an "Individual" vendor's grid lists every one of its
           panelists together instead, since there's no single company price to set. Billing type is set under
           Settings → General → Vendors. Click any cell to set its price — type a plain amount, or "30%" to price it
-          as a percentage of that row's own Completed rate. Blank means unpaid. "Add Duration"/"Add Outcome" bring
-          in anything not shown by default.
+          as a percentage of that row's own Completed rate; each outcome column's header can hold a default
+          percentage too (click "+ %"), with "Apply to all" to fill every empty cell in that column at once. Blank
+          means unpaid. "×" next to a Duration/Outcome removes it (and any rates already set there, after confirming).
         </p>
       </div>
 
