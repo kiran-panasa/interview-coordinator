@@ -525,6 +525,12 @@ function DefaultPercentField({ outcome, value, onChange }) {
   );
 }
 
+// Only these three shown by default — the other two (Cancelled, Declined)
+// are real options but rarely priced, so they stay out of the way until
+// "+ Add Outcome" brings one in on demand, same reasoning/pattern as
+// SingleScopeGrid's own outcome columns.
+const DEFAULT_VISIBLE_DEFAULT_OUTCOMES = ["partially_completed", "no_show", "dropped_off"];
+
 // App-wide defaults (Partially Completed always 50% of Completed, No Show
 // always 30%, etc.) — set ONCE here instead of per vendor/panelist. The
 // moment ANY Completed rate is entered anywhere (any vendor, panelist,
@@ -534,7 +540,14 @@ function DefaultPercentField({ outcome, value, onChange }) {
 // auto-filled; a vendor/panelist who doesn't want an auto-filled outcome at
 // all can still remove that column as usual.
 function DefaultPercentagesCard({ defaults, onChange }) {
-  const outcomes = PAYABLE_OUTCOMES.filter(o => o !== "completed");
+  const [visible, setVisible] = useState(() => PAYABLE_OUTCOMES.filter(o =>
+    o !== "completed" && (DEFAULT_VISIBLE_DEFAULT_OUTCOMES.includes(o) || defaults?.percentages?.[o] != null)
+  ));
+  const options = PAYABLE_OUTCOMES.filter(o => o !== "completed" && !visible.includes(o)).map(o => ({ value: o, label: STATUS_LABELS[o] || o }));
+  const removeOutcome = (o) => {
+    if (defaults?.percentages?.[o] != null) onChange(o, null);
+    setVisible(cur => cur.filter(x => x !== o));
+  };
   return (
     <div className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft p-5">
       <p className="text-sm font-bold text-gray-800 mb-1">Default % of Completed</p>
@@ -542,10 +555,17 @@ function DefaultPercentagesCard({ defaults, onChange }) {
         Set once here — entering a Completed rate anywhere auto-fills these outcomes at this percentage, for
         every vendor and panelist, instead of typing it in per cell. Leave one blank to never auto-fill it.
       </p>
-      <div className="flex flex-wrap gap-3">
-        {outcomes.map(o => (
-          <DefaultPercentField key={o} outcome={o} value={defaults?.percentages?.[o]} onChange={pct => onChange(o, pct)} />
+      <div className="flex flex-wrap items-center gap-3">
+        {visible.map(o => (
+          <div key={o} className="relative">
+            <DefaultPercentField outcome={o} value={defaults?.percentages?.[o]} onChange={pct => onChange(o, pct)} />
+            <button onClick={() => removeOutcome(o)} title="Remove this outcome"
+              className="absolute -top-1.5 -right-1.5 bg-white rounded-full text-gray-300 hover:text-red-500 transition-colors">
+              <X className="w-3 h-3" />
+            </button>
+          </div>
         ))}
+        <AddColumnMenu label="Add Outcome" options={options} onAdd={o => setVisible(cur => [...cur, o])} />
       </div>
     </div>
   );
