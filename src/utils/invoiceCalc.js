@@ -1,30 +1,34 @@
+import { PAYABLE_OUTCOMES } from "../types";
+
 // Shared by every invoice surface (a vendor's own "Invoice" tab and an
 // individual interviewer's own invoice page) — tallies a set of already-
 // scoped-and-date-filtered interviews into priced line items plus a
 // per-interviewer breakdown, using the admin-configured Pay Rate Card
 // (src/api/payRates.ts). Pure/read-only: callers decide which interviews
-// are in scope (one vendor, or one interviewer, within one period) —
-// this function only counts and prices what it's handed.
+// are in scope (one vendor, or one interviewer, within one period) AND
+// which rate set applies (pass only that vendor's own payRates, or only
+// the shared "individual" ones — see the PayRate type's own comment on why
+// pricing is scoped by WHO, not by program) — this function only counts
+// and prices what it's handed.
 //
-// Only "completed" and "no_show" count — the only two outcomes this app
-// currently pays for; everything else (scheduled, cancelled, declined,
-// partially_completed, dropped_off) is silently skipped, same as it would
-// be if no rate existed for it.
+// Any of PAYABLE_OUTCOMES counts (every interview status that represents
+// something that actually happened) — which ones are actually priced above
+// ₹0 is entirely up to which rates the admin configured; everything else
+// (scheduled, pending_acceptance — hasn't happened yet) is skipped
+// entirely, same as it would be if it had no rate.
 export function computeInvoice(interviews, payRates) {
-  const rateByKey = new Map(payRates.map(r => [`${r.programId}|${r.duration}|${r.outcome}`, r]));
+  const rateByKey = new Map(payRates.map(r => [`${r.duration}|${r.outcome}`, r]));
   const lineItemsByKey = new Map();
   const byInterviewer = new Map();
 
   interviews.forEach(iv => {
-    if (iv.status !== "completed" && iv.status !== "no_show") return;
-    const key = `${iv.programId || ""}|${iv.duration || 0}|${iv.status}`;
+    if (!PAYABLE_OUTCOMES.includes(iv.status)) return;
+    const key = `${iv.duration || 0}|${iv.status}`;
     const rate = rateByKey.get(key);
     const amount = rate ? rate.amount : 0;
 
     if (!lineItemsByKey.has(key)) {
       lineItemsByKey.set(key, {
-        programId: iv.programId || "",
-        programName: iv.programName || "Unassigned Program",
         duration: iv.duration || 0,
         outcome: iv.status,
         count: 0,
@@ -44,18 +48,17 @@ export function computeInvoice(interviews, payRates) {
       byInterviewer.set(interviewerKey, {
         interviewerId: interviewerKey,
         interviewerName: iv.interviewerName || iv.interviewerEmail || "—",
-        completed: 0,
-        noShow: 0,
+        countsByOutcome: {},
         total: 0,
       });
     }
     const p = byInterviewer.get(interviewerKey);
-    if (iv.status === "completed") p.completed += 1; else p.noShow += 1;
+    p.countsByOutcome[iv.status] = (p.countsByOutcome[iv.status] || 0) + 1;
     p.total += amount;
   });
 
   const lineItems = [...lineItemsByKey.values()].sort((a, b) =>
-    a.programName.localeCompare(b.programName) || a.duration - b.duration || a.outcome.localeCompare(b.outcome)
+    a.duration - b.duration || a.outcome.localeCompare(b.outcome)
   );
   const panelists = [...byInterviewer.values()].sort((a, b) => a.interviewerName.localeCompare(b.interviewerName));
   const total = lineItems.reduce((sum, l) => sum + l.subtotal, 0);

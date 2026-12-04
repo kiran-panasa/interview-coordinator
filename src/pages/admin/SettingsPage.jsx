@@ -32,6 +32,7 @@ import Modal from "../../components/Modal";
 import Toast from "../../components/Toast";
 import Button from "../../components/Button";
 import DatePicker from "../../components/DatePicker";
+import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { usePagination } from "../../hooks/usePagination";
 
 const BLANK_INVITE = { name: "", phone: "", email: "", role: "interviewer", vendorId: "" };
@@ -565,10 +566,14 @@ export default function SettingsPage() {
 
   // ── Pay Rates handlers ─────────────────────────────────────────────────────
   const handleAddPayRate = async (data) => {
-    // Silently refuses a duplicate (program, duration, outcome) combo —
-    // editing the existing row's amount is "update", not "add another".
-    const dup = payRates.find(r => r.programId === data.programId && r.duration === data.duration && r.outcome === data.outcome);
-    if (dup) { setToast({ message: "A rate for this program, duration and outcome already exists — edit it instead.", type: "error" }); return; }
+    // Silently refuses a duplicate (scope[+vendor], duration, outcome)
+    // combo — editing the existing row's amount is "update", not "add
+    // another".
+    const dup = payRates.find(r =>
+      r.scope === data.scope && (data.scope !== "vendor" || r.vendorId === data.vendorId)
+      && r.duration === data.duration && r.outcome === data.outcome
+    );
+    if (dup) { setToast({ message: "A rate for this duration and outcome already exists here — edit it instead.", type: "error" }); return; }
     await addPayRate(data);
     await refetchPayRates();
   };
@@ -577,7 +582,7 @@ export default function SettingsPage() {
     await refetchPayRates();
   };
   const handleDeletePayRate = async (rate) => {
-    if (!confirm(`Delete the rate for ${rate.programName} · ${rate.duration} min · ${rate.outcome === "completed" ? "Completed" : "No-Show"}?`)) return;
+    if (!confirm(`Delete this rate (${rate.duration} min · ${STATUS_LABELS[rate.outcome] || rate.outcome})?`)) return;
     await deletePayRate(rate.id);
     await refetchPayRates();
   };
@@ -842,7 +847,7 @@ export default function SettingsPage() {
 
       {activeSection === "Pay Rates" && (
         <PayRatesTab
-          payRates={payRates} programs={programs}
+          payRates={payRates} vendors={vendors}
           handleAddPayRate={handleAddPayRate}
           handleUpdatePayRateAmount={handleUpdatePayRateAmount}
           handleDeletePayRate={handleDeletePayRate}

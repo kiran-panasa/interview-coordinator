@@ -1,19 +1,17 @@
 import { db } from "../firebase";
 import {
-  collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy,
+  collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query,
 } from "firebase/firestore";
 import type { PayRate } from "../types";
 
-// One rate per (Program, Duration, Outcome) combination — the admin-managed
-// pricing table invoice generation (both the per-vendor Invoice tab and an
-// individual interviewer's own invoice) multiplies interview counts
-// against. Program-keyed rather than template-keyed, so it works for every
-// program without a code change, and a program added later just needs its
-// own rates added here. "duration" is minutes (matches Interview.duration/
-// DURATIONS); "outcome" is "completed" or "no_show" — the only two interview
-// statuses this app currently pays for.
+// One rate per (scope, vendorId?, duration, outcome) combination — see the
+// PayRate type's own comment for why this is scoped by WHO is being paid
+// (a specific vendor, or the one shared "individual" rate set) rather than
+// by program. Fetched as a flat, unsorted list — callers filter down to the
+// scope/vendorId they actually need (computeInvoice, PayRatesTab's own
+// per-section grouping).
 export async function getPayRates(): Promise<PayRate[]> {
-  const snap = await getDocs(query(collection(db, "payRates"), orderBy("programName")));
+  const snap = await getDocs(query(collection(db, "payRates")));
   return snap.docs.map(d => ({ id: d.id, ...d.data() } as PayRate));
 }
 

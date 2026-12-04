@@ -1,6 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-
-const OUTCOME_LABEL = { completed: "Completed", no_show: "No-Show" };
+import { LABELS as STATUS_LABELS } from "../../components/Badge";
 
 // On-screen rendering of a computed/frozen invoice (computeInvoice's shape,
 // or a saved Invoice record — same fields) — shared by a vendor's own
@@ -9,6 +8,13 @@ const OUTCOME_LABEL = { completed: "Completed", no_show: "No-Show" };
 // separately by openInvoicePrintWindow (src/utils/invoiceDocument.js).
 export default function InvoiceBreakdown({ lineItems, panelists, total, showPanelists = true }) {
   const missing = lineItems.filter(l => !l.hasRate);
+  // Fixed-order columns for the panelist table — every outcome that
+  // actually occurs anywhere in this invoice gets its own column, in the
+  // same order line items are priced in, so every panelist row lines up
+  // under the same headers (same reasoning as Uploads' own "By Template"
+  // table).
+  const outcomeColumns = [...new Set(lineItems.map(l => l.outcome))];
+
   return (
     <div className="space-y-4">
       {missing.length > 0 && (
@@ -24,7 +30,6 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
         <table className="w-full text-xs">
           <thead>
             <tr className="border-b border-gray-100">
-              <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Program</th>
               <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Duration</th>
               <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Outcome</th>
               <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Count</th>
@@ -34,12 +39,11 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
           </thead>
           <tbody className="divide-y divide-gray-50">
             {lineItems.length === 0 ? (
-              <tr><td colSpan={6} className="text-center text-gray-400 py-6">No payable interviews in this period.</td></tr>
+              <tr><td colSpan={5} className="text-center text-gray-400 py-6">No payable interviews in this period.</td></tr>
             ) : lineItems.map((l, i) => (
               <tr key={i}>
-                <td className="px-3 py-2 font-semibold text-gray-700">{l.programName}</td>
                 <td className="px-3 py-2 text-gray-600">{l.duration} min</td>
-                <td className="px-3 py-2 text-gray-600">{OUTCOME_LABEL[l.outcome] || l.outcome}</td>
+                <td className="px-3 py-2 font-semibold text-gray-700">{STATUS_LABELS[l.outcome] || l.outcome}</td>
                 <td className="px-3 py-2 text-right text-gray-700">{l.count}</td>
                 <td className="px-3 py-2 text-right text-gray-600">{l.hasRate ? `₹${l.rate.toLocaleString("en-IN")}` : <span className="text-amber-600">—</span>}</td>
                 <td className="px-3 py-2 text-right font-semibold text-gray-800">₹{l.subtotal.toLocaleString("en-IN")}</td>
@@ -49,7 +53,7 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
           {lineItems.length > 0 && (
             <tfoot>
               <tr className="border-t-2 border-gray-800">
-                <td colSpan={5} className="px-3 py-2.5 text-right font-bold text-gray-900">Total</td>
+                <td colSpan={4} className="px-3 py-2.5 text-right font-bold text-gray-900">Total</td>
                 <td className="px-3 py-2.5 text-right font-bold text-gray-900">₹{total.toLocaleString("en-IN")}</td>
               </tr>
             </tfoot>
@@ -65,8 +69,11 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
               <thead>
                 <tr className="border-b border-gray-100">
                   <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Panelist</th>
-                  <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Completed</th>
-                  <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">No-Show</th>
+                  {outcomeColumns.map(outcome => (
+                    <th key={outcome} className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">
+                      {STATUS_LABELS[outcome] || outcome}
+                    </th>
+                  ))}
                   <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Total</th>
                 </tr>
               </thead>
@@ -74,8 +81,9 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
                 {panelists.map(p => (
                   <tr key={p.interviewerId}>
                     <td className="px-3 py-2 font-semibold text-gray-700">{p.interviewerName}</td>
-                    <td className="px-3 py-2 text-right text-emerald-600">{p.completed}</td>
-                    <td className="px-3 py-2 text-right text-orange-600">{p.noShow}</td>
+                    {outcomeColumns.map(outcome => (
+                      <td key={outcome} className="px-3 py-2 text-right text-gray-600">{p.countsByOutcome[outcome] || 0}</td>
+                    ))}
                     <td className="px-3 py-2 text-right font-semibold text-gray-800">₹{p.total.toLocaleString("en-IN")}</td>
                   </tr>
                 ))}

@@ -258,8 +258,12 @@ export default function VendorDashboardPage() {
   // Only a preview until Save Invoice is clicked — freely recalculable
   // (different period, rate card just edited) with zero side effects.
   const invoiceInterviews = interviews.filter(iv => iv.scheduledDate >= invoicePeriodFrom && iv.scheduledDate <= invoicePeriodTo);
+  // Only THIS vendor's own negotiated rates apply to its own invoice — see
+  // the PayRate type's own comment on why pricing is scoped per vendor,
+  // not shared/program-based.
+  const vendorPayRates = payRates.filter(r => r.scope === "vendor" && r.vendorId === vendorId);
   const handleCalculateInvoice = () => {
-    setInvoicePreview(computeInvoice(invoiceInterviews, payRates));
+    setInvoicePreview(computeInvoice(invoiceInterviews, vendorPayRates));
   };
   const handleSaveInvoice = async () => {
     if (!invoicePreview) return;

@@ -26,12 +26,14 @@ function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-const OUTCOME_LABEL = { completed: "Completed", no_show: "No-Show" };
+const OUTCOME_LABEL = {
+  completed: "Completed", partially_completed: "Partially Completed", no_show: "No-Show",
+  dropped_off: "Candidate Drop-Off", cancelled: "Cancelled", declined: "Declined",
+};
 
 function lineItemsTable(lineItems, total) {
   const rows = lineItems.map(l => `
     <tr>
-      <td>${esc(l.programName)}</td>
       <td>${l.duration} min</td>
       <td>${OUTCOME_LABEL[l.outcome] || l.outcome}</td>
       <td class="num">${l.count}</td>
@@ -41,26 +43,26 @@ function lineItemsTable(lineItems, total) {
   return `
     <h2>Breakdown</h2>
     <table>
-      <thead><tr><th>Program</th><th>Duration</th><th>Outcome</th><th class="num">Count</th><th class="num">Rate</th><th class="num">Subtotal</th></tr></thead>
+      <thead><tr><th>Duration</th><th>Outcome</th><th class="num">Count</th><th class="num">Rate</th><th class="num">Subtotal</th></tr></thead>
       <tbody>${rows}
-        <tr class="total-row"><td colspan="5">Total</td><td class="num">₹${total.toLocaleString("en-IN")}</td></tr>
+        <tr class="total-row"><td colspan="4">Total</td><td class="num">₹${total.toLocaleString("en-IN")}</td></tr>
       </tbody>
     </table>`;
 }
 
-function panelistTable(panelists) {
+function panelistTable(panelists, lineItems) {
   if (!panelists || !panelists.length) return "";
+  const outcomeColumns = [...new Set(lineItems.map(l => l.outcome))];
   const rows = panelists.map(p => `
     <tr>
       <td>${esc(p.interviewerName)}</td>
-      <td class="num">${p.completed}</td>
-      <td class="num">${p.noShow}</td>
+      ${outcomeColumns.map(o => `<td class="num">${p.countsByOutcome[o] || 0}</td>`).join("")}
       <td class="num">₹${p.total.toLocaleString("en-IN")}</td>
     </tr>`).join("");
   return `
     <h2>By Panelist</h2>
     <table>
-      <thead><tr><th>Panelist</th><th class="num">Completed</th><th class="num">No-Show</th><th class="num">Total</th></tr></thead>
+      <thead><tr><th>Panelist</th>${outcomeColumns.map(o => `<th class="num">${OUTCOME_LABEL[o] || o}</th>`).join("")}<th class="num">Total</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
 }
@@ -80,7 +82,7 @@ export function openInvoicePrintWindow(invoice) {
       </div>
     </div>
     ${lineItemsTable(invoice.lineItems, invoice.total)}
-    ${invoice.scope === "vendor" ? panelistTable(invoice.panelists) : ""}
+    ${invoice.scope === "vendor" ? panelistTable(invoice.panelists, invoice.lineItems) : ""}
   `;
   w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><title>Invoice — ${esc(billedTo)}</title><style>${STYLES}</style></head><body>${body}<script>window.onload=function(){setTimeout(function(){window.print();},400);}<\/script></body></html>`);
   w.document.close();

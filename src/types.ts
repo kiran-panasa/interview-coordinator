@@ -54,19 +54,35 @@ export interface Vendor {
   billingType?: "invoiced" | "individual";
 }
 
+// Every interview status that represents something that actually happened
+// (as opposed to "hasn't happened yet") — the full set of outcomes an admin
+// could plausibly want to pay (or not) for. computeInvoice/PayRatesTab give
+// every one of these as an option; which ones actually get a rate (and
+// therefore get paid) is entirely the admin's call per vendor/individual.
+export const PAYABLE_OUTCOMES: InterviewStatus[] = [
+  "completed", "partially_completed", "no_show", "dropped_off", "cancelled", "declined",
+];
+
 // Admin-configured pricing table that invoice generation multiplies
 // interview counts against — see src/api/payRates.ts and
-// src/utils/invoiceCalc.js. One doc per (programId, duration, outcome)
-// combination; programId is whatever Program.id this applies to (never a
-// hardcoded enum, so a program added later just needs its own rates added
-// here), duration is minutes, outcome is the only two interview statuses
-// this app currently pays for.
+// src/utils/invoiceCalc.js. Scoped by WHO is being paid, not by program
+// (different vendors negotiate different rates for the same kind of
+// interview, so pricing has to key off that, not off which program the
+// interview happened to be for):
+// - scope "vendor": this vendor's own rate for this (duration, outcome) —
+//   only vendors with billingType "invoiced" get their own rate set, used
+//   to price that vendor's own monthly invoice.
+// - scope "individual": ONE shared rate set for every individually-paid
+//   interviewer (every "individual"-billingType vendor/grouping and "No
+//   Vendor" alike) — there's no separate company contract to differ by, so
+//   one rate card covers all of them.
 export interface PayRate {
   id: string;
-  programId: string;
-  programName: string; // denormalized for display, same reasoning as other snapshots in this app
+  scope: "vendor" | "individual";
+  vendorId?: string; // only when scope === "vendor"
+  vendorName?: string; // denormalized for display, only when scope === "vendor"
   duration: number;
-  outcome: "completed" | "no_show";
+  outcome: InterviewStatus;
   amount: number;
   createdAt: string;
   updatedAt?: string;
