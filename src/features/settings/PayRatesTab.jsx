@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import { IndianRupee, Plus, Building2, UserX, ChevronDown, X, History } from "lucide-react";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
@@ -115,23 +115,44 @@ function RateCell({ rate, history, completedAmount, isCompletedColumn, onChange 
   );
 }
 
-// Opens UPWARD (over the table) rather than downward — "+ Add Duration"/
-// "+ Add Outcome" sit at the very bottom of a card that's often already
-// scrolled into view edge-on (a long panelist table), so a menu opening
-// below them used to render off-screen until scrolling further down.
+// Positions a popover with real viewport coordinates (position: fixed),
+// computed from the trigger button's own getBoundingClientRect at the
+// moment it opens, flipping to whichever side (above/below) actually has
+// more room — a plain CSS "opens upward" rule (what this used to be) still
+// runs off the TOP of the screen for a button that's already near the top
+// of a scrolled view, same failure mode as the original "opens downward"
+// bug it was meant to fix, just on the other edge.
+function usePopoverPlacement(open) {
+  const anchorRef = useRef(null);
+  const [style, setStyle] = useState(null);
+  useEffect(() => {
+    if (!open) { setStyle(null); return; }
+    const el = anchorRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const spaceAbove = rect.top;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    setStyle(spaceAbove > spaceBelow
+      ? { position: "fixed", left: rect.left, bottom: window.innerHeight - rect.top + 4, zIndex: 20 }
+      : { position: "fixed", left: rect.left, top: rect.bottom + 4, zIndex: 20 });
+  }, [open]);
+  return [anchorRef, style];
+}
+
 function AddColumnMenu({ label, options, onAdd }) {
   const [open, setOpen] = useState(false);
+  const [anchorRef, style] = usePopoverPlacement(open);
   if (options.length === 0) return null;
   return (
-    <div className="relative inline-block">
-      <button onClick={() => setOpen(o => !o)}
+    <div className="inline-block">
+      <button ref={anchorRef} onClick={() => setOpen(o => !o)}
         className="flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
         <Plus className="w-3 h-3" /> {label} <ChevronDown className="w-3 h-3" />
       </button>
-      {open && (
+      {open && style && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute z-20 bottom-full mb-1 bg-white border border-gray-200 rounded-lg shadow-popover py-1 min-w-[140px]">
+          <div style={style} className="bg-white border border-gray-200 rounded-lg shadow-popover py-1 min-w-[140px]">
             {options.map(opt => (
               <button key={opt.value} onClick={() => { onAdd(opt.value); setOpen(false); }}
                 className="block w-full text-left px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50">
@@ -145,13 +166,14 @@ function AddColumnMenu({ label, options, onAdd }) {
   );
 }
 
-// Same upward-opening popover as AddColumnMenu, but a checklist instead of
+// Same viewport-aware popover as AddColumnMenu, but a checklist instead of
 // a plain list — "+ Add Program" picks a GROUP of one or more programs at
 // once that all deliberately share the same price (e.g. Academy + Edge +
 // NIAT all at ₹1,000 for 60 min), rather than adding them one at a time as
 // separate rows.
 function AddProgramGroupMenu({ options, onAdd }) {
   const [open, setOpen] = useState(false);
+  const [anchorRef, style] = usePopoverPlacement(open);
   const [selected, setSelected] = useState([]);
   if (options.length === 0) return null;
   const toggle = (id) => setSelected(cur => cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]);
@@ -162,15 +184,15 @@ function AddProgramGroupMenu({ options, onAdd }) {
     setOpen(false);
   };
   return (
-    <div className="relative inline-block">
-      <button onClick={() => setOpen(o => !o)}
+    <div className="inline-block">
+      <button ref={anchorRef} onClick={() => setOpen(o => !o)}
         className="flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
         <Plus className="w-3 h-3" /> Add Program <ChevronDown className="w-3 h-3" />
       </button>
-      {open && (
+      {open && style && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute z-20 bottom-full mb-1 bg-white border border-gray-200 rounded-lg shadow-popover py-2 px-2.5 min-w-[190px]">
+          <div style={style} className="bg-white border border-gray-200 rounded-lg shadow-popover py-2 px-2.5 min-w-[190px]">
             <p className="text-[9px] font-bold text-gray-400 uppercase tracking-wide mb-1 px-0.5">Pick one or more — same price for all</p>
             <div className="max-h-40 overflow-y-auto space-y-0.5">
               {options.map(opt => (
