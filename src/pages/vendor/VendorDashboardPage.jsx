@@ -22,6 +22,8 @@ import { exportInterviewerStats } from "../../utils/interviewerStatsExport";
 import { countsAsCompletedWork } from "../../utils/interviewCompletionStats";
 import DatePicker from "../../components/DatePicker";
 import SkillsSelect from "../../components/SkillsSelect";
+import { LABELS as STATUS_LABELS } from "../../components/Badge";
+import { PAYABLE_OUTCOMES } from "../../types";
 
 const NAV = [
   { id: "panelists",   label: "Panelists",       icon: Users },
@@ -48,6 +50,49 @@ function previousMonthRangeForInvoice() {
 
 function Card({ children, className = "" }) {
   return <div className={`bg-white rounded-[1.75rem] border border-gray-100 shadow-soft ${className}`}>{children}</div>;
+}
+
+// Read-only Duration × Outcome grid for the "Rate Card" view below — only
+// shows the durations/outcomes this specific set of rates actually uses
+// (unlike the admin's own editable grid in Settings → Pay Rates, which
+// always offers every PAYABLE_OUTCOMES column so there's something to
+// click), since nothing here is ever edited from this page.
+function ReadOnlyRateGrid({ rates }) {
+  if (!rates.length) return <p className="text-xs text-gray-400">No rates set yet.</p>;
+  const durations = [...new Set(rates.map(r => r.duration))].sort((a, b) => a - b);
+  const outcomes = PAYABLE_OUTCOMES.filter(o => rates.some(r => r.outcome === o));
+  const rateFor = (d, o) => rates.find(r => r.duration === d && r.outcome === o);
+  return (
+    <div className="overflow-x-auto">
+      <table className="text-xs">
+        <thead>
+          <tr>
+            <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">Duration</th>
+            {outcomes.map(o => (
+              <th key={o} className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">
+                {STATUS_LABELS[o] || o}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-50">
+          {durations.map(d => (
+            <tr key={d}>
+              <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">{d} min</td>
+              {outcomes.map(o => {
+                const r = rateFor(d, o);
+                return (
+                  <td key={o} className="px-3 py-1.5 text-right font-bold text-gray-800">
+                    {r ? `₹${r.amount.toLocaleString("en-IN")}` : <span className="text-gray-300 font-normal">—</span>}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 // Same bucket, same reasoning, as the admin Interviewer Statistics page
@@ -894,23 +939,21 @@ export default function VendorDashboardPage() {
                      what's being paid without needing to ask. */}
                   <Card className="p-5">
                     <p className="text-sm font-bold text-gray-800 mb-3">Rate Card</p>
-                    {thisVendorRates.length === 0 ? (
+                    {isInvoicedVendor ? (
+                      <ReadOnlyRateGrid rates={thisVendorRates} />
+                    ) : thisVendorRates.length === 0 ? (
                       <p className="text-xs text-gray-400">No rates set for this vendor yet.</p>
                     ) : (
-                      <div className="space-y-1.5">
-                        {thisVendorRates.map(rate => (
-                          <div key={rate.id} className="flex items-center gap-3 border border-gray-100 rounded-xl px-3 py-2 text-xs">
-                            {!isInvoicedVendor && (
-                              <span className="font-semibold text-gray-700 w-36 truncate" title={rate.interviewerName}>{rate.interviewerName}</span>
-                            )}
-                            <span className="font-semibold text-gray-700 w-16">{rate.duration} min</span>
-                            <span className="font-semibold text-gray-600 bg-gray-50 ring-1 ring-inset ring-gray-200 px-2 py-0.5 rounded-full w-36 text-center truncate">
-                              {rate.outcome}
-                            </span>
-                            <span className="flex-1" />
-                            <span className="font-bold text-gray-800">₹{rate.amount.toLocaleString("en-IN")}</span>
-                          </div>
-                        ))}
+                      <div className="space-y-4">
+                        {[...new Set(thisVendorRates.map(r => r.interviewerId))].map(ivrId => {
+                          const ivrRates = thisVendorRates.filter(r => r.interviewerId === ivrId);
+                          return (
+                            <div key={ivrId}>
+                              <p className="text-xs font-bold text-gray-600 mb-1.5">{ivrRates[0]?.interviewerName}</p>
+                              <ReadOnlyRateGrid rates={ivrRates} />
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </Card>
