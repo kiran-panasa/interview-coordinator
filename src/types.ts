@@ -95,16 +95,20 @@ export interface PayRate {
   interviewerId?: string; // required for an "individual"-billingType vendor's rate, absent for "invoiced"
   interviewerName?: string;
   // Optional, per-vendor opt-in (via "+ Add Program" in the Pay Rate Card) —
-  // absent means this rate applies to every program alike, today's default
-  // for every vendor. Set when a vendor needs DIFFERENT pricing for the
-  // same duration+outcome depending on which program the interview was for
-  // (e.g. Academy 90 min Completed paid differently from Edge 90 min
-  // Completed) — see activeRateAsOf (src/utils/payRateHistory.js), which
-  // prefers a program-specific rate over a general one for an interview
-  // whose own programId matches, and falls back to the general rate
-  // otherwise.
-  programId?: string;
-  programName?: string;
+  // absent/empty means this rate applies to every program alike, today's
+  // default for every vendor. Set when a vendor needs DIFFERENT pricing for
+  // the same duration+outcome depending on which program the interview was
+  // for (e.g. Academy 90 min Completed paid differently from Edge 90 min
+  // Completed). More than one id means several programs deliberately SHARE
+  // this one price (e.g. Academy + Edge + NIAT all at ₹1,000 for 60 min) —
+  // one rate, not a separate identical row per program. See activeRateAsOf
+  // (src/utils/payRateHistory.js), which prefers a rate whose programIds
+  // include the interview's own program over a general one, and falls back
+  // to the general rate otherwise. programNames is denormalized in the same
+  // order as programIds, same reasoning as every other *Name snapshot in
+  // this app.
+  programIds?: string[];
+  programNames?: string[];
   duration: number;
   outcome: InterviewStatus;
   // The actual ₹ value every invoice computation reads (computeInvoice,

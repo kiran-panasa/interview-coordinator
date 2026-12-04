@@ -145,6 +145,52 @@ function AddColumnMenu({ label, options, onAdd }) {
   );
 }
 
+// Same upward-opening popover as AddColumnMenu, but a checklist instead of
+// a plain list — "+ Add Program" picks a GROUP of one or more programs at
+// once that all deliberately share the same price (e.g. Academy + Edge +
+// NIAT all at ₹1,000 for 60 min), rather than adding them one at a time as
+// separate rows.
+function AddProgramGroupMenu({ options, onAdd }) {
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState([]);
+  if (options.length === 0) return null;
+  const toggle = (id) => setSelected(cur => cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]);
+  const confirmAdd = () => {
+    if (selected.length === 0) return;
+    onAdd(selected);
+    setSelected([]);
+    setOpen(false);
+  };
+  return (
+    <div className="relative inline-block">
+      <button onClick={() => setOpen(o => !o)}
+        className="flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline">
+        <Plus className="w-3 h-3" /> Add Program <ChevronDown className="w-3 h-3" />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div className="absolute z-20 bottom-full mb-1 bg-white border border-gray-200 rounded-lg shadow-popover py-2 px-2.5 min-w-[190px]">
+            <p className="text-[9px] font-bold text-gray-400 uppercase tracking-wide mb-1 px-0.5">Pick one or more — same price for all</p>
+            <div className="max-h-40 overflow-y-auto space-y-0.5">
+              {options.map(opt => (
+                <label key={opt.value} className="flex items-center gap-1.5 px-1 py-1 text-xs text-gray-700 hover:bg-gray-50 rounded-lg cursor-pointer">
+                  <input type="checkbox" checked={selected.includes(opt.value)} onChange={() => toggle(opt.value)} />
+                  {opt.label}
+                </label>
+              ))}
+            </div>
+            <button onClick={confirmAdd} disabled={selected.length === 0}
+              className="mt-1.5 w-full text-xs font-semibold text-white bg-brand-600 rounded-lg py-1 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-brand-700 transition-colors">
+              Add{selected.length > 0 ? ` (${selected.length})` : ""}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 // A full Duration × Outcome pricing grid for exactly ONE scope — an
 // "Invoiced" vendor's own flat rate (interviewerId null), or ONE specific
 // panelist's own rates in an "Individual" vendor (interviewerId set). Every
@@ -175,14 +221,22 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
   // Program" turns a duration into its own Program × Duration block when
   // the SAME duration+outcome genuinely needs different pricing depending
   // on which program it was for (e.g. Academy 90 min Completed paid
-  // differently from Edge 90 min Completed) — see PayRate.programId.
-  const [programs, setPrograms] = useState(() => [...new Map(
-    currentRates.filter(r => r.programId).map(r => [r.programId, { id: r.programId, name: r.programName }])
-  ).values()]);
+  // differently from Edge 90 min Completed) — see PayRate.programIds. Each
+  // "group" is one or more programs sharing a single price (picked together
+  // in one "+ Add Program"), so `programGroups` is an array of arrays.
+  const [programGroups, setProgramGroups] = useState(() => {
+    const byKey = new Map();
+    currentRates.filter(r => r.programIds && r.programIds.length).forEach(r => {
+      const key = [...r.programIds].sort().join(",");
+      if (!byKey.has(key)) byKey.set(key, r.programIds.map((id, i) => ({ id, name: r.programNames?.[i] || id })));
+    });
+    return [...byKey.values()];
+  });
 
-  const rateFor = (duration, outcome, programId) =>
+  const sameIdSet = (a, b) => a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
+  const rateFor = (duration, outcome, groupIds) =>
     currentRates.find(r => r.duration === duration && r.outcome === outcome
-      && (programId == null || r.programId === programId));
+      && (groupIds == null ? !(r.programIds && r.programIds.length) : sameIdSet(r.programIds || [], groupIds)));
 
   const commitNewDuration = () => {
     const n = Number(newDuration);
@@ -208,21 +262,26 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
     affected.forEach(r => deleteRateKey(r.rateKey));
     setOutcomes(cur => cur.filter(x => x !== o));
   };
-  const removeProgram = (prog) => {
-    const affected = currentRates.filter(r => r.programId === prog.id);
-    if (affected.length > 0 && !confirm(`"${prog.name}" has ${affected.length} rate(s) set — remove it and delete them (and their history)?`)) return;
+  const removeProgramGroup = (group) => {
+    const ids = group.map(p => p.id);
+    const label = group.map(p => p.name).join(", ");
+    const affected = currentRates.filter(r => sameIdSet(r.programIds || [], ids));
+    if (affected.length > 0 && !confirm(`"${label}" has ${affected.length} rate(s) set — remove it and delete them (and their history)?`)) return;
     affected.forEach(r => deleteRateKey(r.rateKey));
-    setPrograms(cur => cur.filter(p => p.id !== prog.id));
+    setProgramGroups(cur => cur.filter(g => g !== group));
   };
 
   const outcomeOptions = PAYABLE_OUTCOMES.filter(o => !outcomes.includes(o)).map(o => ({ value: o, label: STATUS_LABELS[o] || o }));
-  const programOptions = (allPrograms || []).filter(p => !programs.some(x => x.id === p.id)).map(p => ({ value: p.id, label: p.name }));
+  // A program already in some group can't join another in the same scope —
+  // there'd be no way to tell which group's price should apply to it.
+  const usedProgramIds = new Set(programGroups.flatMap(g => g.map(p => p.id)));
+  const programOptions = (allPrograms || []).filter(p => !usedProgramIds.has(p.id)).map(p => ({ value: p.id, label: p.name }));
 
-  // One row per duration, times Program when it's in use for this scope.
-  const programList = programs.length ? programs : [null];
+  // One row per duration, times Program GROUP when it's in use for this scope.
+  const groupList = programGroups.length ? programGroups : [null];
   const rows = [];
-  programList.forEach(program => {
-    durations.forEach(duration => rows.push({ program, duration }));
+  groupList.forEach(group => {
+    durations.forEach(duration => rows.push({ group, duration }));
   });
 
   return (
@@ -230,7 +289,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
       <table className="text-xs">
         <thead>
           <tr>
-            {programs.length > 0 && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Program</th>}
+            {programGroups.length > 0 && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Program</th>}
             <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">Duration</th>
             {outcomes.map(o => (
               <th key={o} className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">
@@ -247,19 +306,21 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-50">
-          {rows.map(({ program, duration }, rowIdx) => {
-            const progId = program?.id;
-            const completedRate = rateFor(duration, "completed", progId);
+          {rows.map(({ group, duration }, rowIdx) => {
+            const groupIds = group ? group.map(p => p.id) : null;
+            const groupKeyStr = groupIds ? groupIds.slice().sort().join(",") : "any";
+            const completedRate = rateFor(duration, "completed", groupIds);
             const prevRow = rows[rowIdx - 1];
-            const isNewProgramBlock = rowIdx === 0 || prevRow.program?.id !== progId;
+            const prevGroupKeyStr = prevRow ? (prevRow.group ? prevRow.group.map(p => p.id).slice().sort().join(",") : "any") : null;
+            const isNewProgramBlock = rowIdx === 0 || prevGroupKeyStr !== groupKeyStr;
             return (
-              <tr key={`${progId || "any"}-${duration}`}>
-                {programs.length > 0 && (
+              <tr key={`${groupKeyStr}-${duration}`}>
+                {programGroups.length > 0 && (
                   <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
                     {isNewProgramBlock ? (
                       <span className="inline-flex items-center gap-1">
-                        {program.name}
-                        <button onClick={() => removeProgram(program)} title="Remove this program" className="text-gray-300 hover:text-red-500 transition-colors">
+                        {group.map(p => p.name).join(", ")}
+                        <button onClick={() => removeProgramGroup(group)} title="Remove this program group" className="text-gray-300 hover:text-red-500 transition-colors">
                           <X className="w-3 h-3" />
                         </button>
                       </span>
@@ -275,8 +336,8 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
                   </span>
                 </td>
                 {outcomes.map(o => {
-                  const rate = rateFor(duration, o, progId);
-                  const key = rateKeyFor(vendorId, interviewerId, duration, o, progId);
+                  const rate = rateFor(duration, o, groupIds);
+                  const key = rateKeyFor(vendorId, interviewerId, duration, o, groupIds);
                   return (
                     <td key={o} className="px-3 py-1.5 text-right">
                       <RateCell
@@ -284,7 +345,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
                         history={rate ? historyFor(rates, key) : []}
                         isCompletedColumn={o === "completed"}
                         completedAmount={o === "completed" ? null : (completedRate?.amount ?? null)}
-                        onChange={(amt, pct) => onUpsertCell(duration, o, rate, amt, pct, program)}
+                        onChange={(amt, pct) => onUpsertCell(duration, o, rate, amt, pct, group)}
                       />
                     </td>
                   );
@@ -309,8 +370,10 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
         <AddColumnMenu label="Add Outcome" options={outcomeOptions} onAdd={o => setOutcomes(cur => [...cur, o])} />
         {/* Opt-in only — most vendors never need this, so it only shows up
            as another quiet "+" control, same footing as Duration/Outcome,
-           not a prominent toggle. */}
-        <AddColumnMenu label="Add Program" options={programOptions} onAdd={pid => setPrograms(cur => [...cur, allPrograms.find(p => p.id === pid)])} />
+           not a prominent toggle. Picks one or more programs at once, since
+           several can deliberately share the same price. */}
+        <AddProgramGroupMenu options={programOptions}
+          onAdd={ids => setProgramGroups(cur => [...cur, ids.map(id => allPrograms.find(p => p.id === id))])} />
       </div>
     </div>
   );
@@ -323,7 +386,7 @@ function VendorCard({ v, isNoVendor, rates, panelists, allPrograms, handleAddPay
   // panelist) so each SingleScopeGrid instance's own onChange calls always
   // write with the right interviewerId baked in, without that grid needing
   // to know or pass it back itself.
-  const upsertCellFor = (panelist) => (duration, outcome, existingRate, amount, percentOfCompleted, program) => {
+  const upsertCellFor = (panelist) => (duration, outcome, existingRate, amount, percentOfCompleted, group) => {
     if (amount == null) {
       if (existingRate) handleDeletePayRateKey(existingRate.rateKey);
       return;
@@ -332,7 +395,7 @@ function VendorCard({ v, isNoVendor, rates, panelists, allPrograms, handleAddPay
       vendorId: v.id, vendorName: v.name, duration, outcome, amount,
       ...(percentOfCompleted != null ? { percentOfCompleted } : {}),
       ...(isInvoiced ? {} : { interviewerId: panelist.id, interviewerName: panelist.displayName || panelist.email || "—" }),
-      ...(program ? { programId: program.id, programName: program.name } : {}),
+      ...(group ? { programIds: group.map(p => p.id), programNames: group.map(p => p.name) } : {}),
     });
   };
 
@@ -403,7 +466,8 @@ export default function PayRatesTab({ payRates, vendors, users, allPrograms, han
           overwrites it — the old amount is kept as history (the small clock icon next to a cell) and stays what
           every past interview priced out at; only interviews from today forward use the new amount. Most vendors
           never need this, but "+ Add Program" lets a duration/outcome price differently per program (e.g. Academy
-          90 min Completed paid differently from Edge 90 min Completed) when it genuinely has to.
+          90 min Completed paid differently from Edge 90 min Completed) when it genuinely has to — pick several
+          programs at once there if they should all share the same price instead of a separate row each.
         </p>
       </div>
 

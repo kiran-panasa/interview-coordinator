@@ -71,22 +71,29 @@ function ReadOnlyRateGrid({ vendorId, rates, panelists }) {
   if (!currentRates.length) return <p className="text-xs text-gray-400">No rates set yet.</p>;
   const durations = [...new Set(currentRates.map(r => r.duration))].sort((a, b) => a - b);
   const outcomes = PAYABLE_OUTCOMES.filter(o => currentRates.some(r => r.outcome === o));
-  // Program is denormalized straight onto the rate doc (programId/
-  // programName), so this needs no separate Programs fetch of its own —
+  // Program is denormalized straight onto the rate doc (programIds/
+  // programNames), so this needs no separate Programs fetch of its own —
   // only shown at all once the admin's opted this vendor into it via
-  // "+ Add Program" (see PayRatesTab.jsx).
-  const programEntries = [...new Map(
-    currentRates.filter(r => r.programId).map(r => [r.programId, { id: r.programId, name: r.programName }])
+  // "+ Add Program" (see PayRatesTab.jsx). Several programs can
+  // deliberately share one price (one "group"), so this groups by the same
+  // sorted-id key PayRatesTab.jsx's own grid uses, not one program at a time.
+  const sameIdSet = (a, b) => a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
+  const groupEntries = [...new Map(
+    currentRates.filter(r => r.programIds && r.programIds.length).map(r => {
+      const key = [...r.programIds].sort().join(",");
+      return [key, r.programIds.map((id, i) => ({ id, name: r.programNames?.[i] || id }))];
+    })
   ).values()];
-  const hasPrograms = programEntries.length > 0;
-  const rateFor = (d, o, ivrId, progId) => currentRates.find(r => r.duration === d && r.outcome === o
-    && (ivrId == null || r.interviewerId === ivrId) && (progId == null || r.programId === progId));
+  const hasPrograms = groupEntries.length > 0;
+  const rateFor = (d, o, ivrId, groupIds) => currentRates.find(r => r.duration === d && r.outcome === o
+    && (ivrId == null || r.interviewerId === ivrId)
+    && (groupIds == null ? !(r.programIds && r.programIds.length) : sameIdSet(r.programIds || [], groupIds)));
   const panelistList = panelists ? panelists.filter(p => currentRates.some(r => r.interviewerId === p.id)) : [null];
-  const programList = hasPrograms ? programEntries : [null];
+  const groupList = hasPrograms ? groupEntries : [null];
   const rows = [];
   panelistList.forEach(panelist => {
-    programList.forEach(program => {
-      durations.forEach(duration => rows.push({ panelist, program, duration }));
+    groupList.forEach(group => {
+      durations.forEach(duration => rows.push({ panelist, group, duration }));
     });
   });
   return (
@@ -105,14 +112,16 @@ function ReadOnlyRateGrid({ vendorId, rates, panelists }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-50">
-          {rows.map(({ panelist, program, duration: d }, rowIdx) => {
+          {rows.map(({ panelist, group, duration: d }, rowIdx) => {
             const ivrId = panelist?.id;
-            const progId = program?.id;
+            const groupIds = group ? group.map(p => p.id) : null;
+            const groupKeyStr = groupIds ? groupIds.slice().sort().join(",") : "any";
             const prevRow = rows[rowIdx - 1];
             const isNewPanelistBlock = rowIdx === 0 || prevRow.panelist?.id !== ivrId;
-            const isNewProgramBlock = isNewPanelistBlock || prevRow.program?.id !== progId;
+            const prevGroupKeyStr = prevRow ? (prevRow.group ? prevRow.group.map(p => p.id).slice().sort().join(",") : "any") : null;
+            const isNewProgramBlock = isNewPanelistBlock || prevGroupKeyStr !== groupKeyStr;
             return (
-              <tr key={`${ivrId || "flat"}-${progId || "any"}-${d}`}>
+              <tr key={`${ivrId || "flat"}-${groupKeyStr}-${d}`}>
                 {panelists && (
                   <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
                     {isNewPanelistBlock ? (panelist.displayName || panelist.email) : ""}
@@ -120,13 +129,13 @@ function ReadOnlyRateGrid({ vendorId, rates, panelists }) {
                 )}
                 {hasPrograms && (
                   <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">
-                    {isNewProgramBlock ? program.name : ""}
+                    {isNewProgramBlock ? group.map(p => p.name).join(", ") : ""}
                   </td>
                 )}
                 <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">{d} min</td>
                 {outcomes.map(o => {
-                  const r = rateFor(d, o, ivrId, progId);
-                  const key = rateKeyFor(vendorId, ivrId, d, o, progId);
+                  const r = rateFor(d, o, ivrId, groupIds);
+                  const key = rateKeyFor(vendorId, ivrId, d, o, groupIds);
                   return (
                     <td key={o} className="px-3 py-1.5 text-right font-bold text-gray-800 whitespace-nowrap">
                       {r ? (

@@ -5,8 +5,12 @@
 // [+interviewer], duration, outcome) is a new document sharing the same
 // rateKey, distinguished only by effectiveFrom. Same pattern as
 // ScoringRuleVersion / api/scoringRules.ts.
-export function rateKeyFor(vendorId, interviewerId, duration, outcome, programId) {
-  return `${vendorId}|${interviewerId || ""}|${programId || ""}|${duration}|${outcome}`;
+// programIds (plural) is an unordered SET for key purposes — sorted before
+// joining so the same group of programs always produces the same key
+// regardless of the order they were picked in "+ Add Program".
+export function rateKeyFor(vendorId, interviewerId, duration, outcome, programIds) {
+  const progKey = programIds && programIds.length ? [...programIds].sort().join(",") : "";
+  return `${vendorId}|${interviewerId || ""}|${progKey}|${duration}|${outcome}`;
 }
 
 // One rate per rateKey: whichever revision has the latest effectiveFrom
@@ -38,11 +42,12 @@ export function historyFor(payRates, rateKey) {
 // single-rate-per-cell model did: an explicit id must match exactly, while
 // a flat (vendor-level, no interviewerId) rate matches rows with none set.
 //
-// programId matching is asymmetric, not equality: a rate with NO programId
-// set applies regardless of which program the interview was for (every
-// vendor that's never used "+ Add Program" has only these) — only a rate
-// that itself has a programId narrows to that one program, and when both a
-// general and a program-specific rate are both in force, the
+// programIds matching is asymmetric, not equality: a rate with NO
+// programIds set applies regardless of which program the interview was for
+// (every vendor that's never used "+ Add Program" has only these) — only a
+// rate that itself has programIds narrows to interviews whose own programId
+// is one of them (several programs can deliberately SHARE one rate), and
+// when both a general and a program-specific rate are both in force, the
 // program-specific one wins (it's the more deliberate, more recent choice
 // for that program, even if its own effectiveFrom is older).
 export function activeRateAsOf(payRates, duration, outcome, interviewerId, programId, asOfDate) {
@@ -50,10 +55,10 @@ export function activeRateAsOf(payRates, duration, outcome, interviewerId, progr
     r.duration === duration && r.outcome === outcome
     && (r.interviewerId || null) === (interviewerId || null)
     && r.effectiveFrom <= asOfDate
-    && (!r.programId || r.programId === programId)
+    && (!r.programIds || !r.programIds.length || r.programIds.includes(programId))
   );
   if (!candidates.length) return null;
-  const specific = candidates.filter(r => r.programId);
+  const specific = candidates.filter(r => r.programIds && r.programIds.length);
   const pool = specific.length ? specific : candidates;
   return pool.reduce((best, r) => (!best || r.effectiveFrom > best.effectiveFrom) ? r : best, null);
 }
