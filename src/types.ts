@@ -77,8 +77,19 @@ export const PAYABLE_OUTCOMES: InterviewStatus[] = [
 //   interviewerId alone when computing that person's own invoice (phase 3),
 //   independent of whether they're still filed under the same vendor by
 //   the time they generate it.
+// A PayRate is never edited in place — same reasoning and pattern as
+// ScoringRuleVersion (src/api/scoringRules.ts): a "change" always creates a
+// NEW document instead, so a past invoice (or an interview paid out months
+// ago) keeps reflecting whatever the rate card actually said on that day,
+// even after it's since been revised. Every revision of "the same cell"
+// (same vendor[+interviewer], duration, outcome) shares one `rateKey` (see
+// rateKeyFor, src/utils/payRateHistory.js) and is distinguished only by
+// effectiveFrom — resolveCurrentPayRates picks the one in force today (or
+// any given date) for display, activeRateAsOf picks the one in force on one
+// specific interview's own date for invoice math.
 export interface PayRate {
   id: string;
+  rateKey: string;
   vendorId: string;
   vendorName: string; // denormalized for display, same reasoning as other snapshots in this app
   interviewerId?: string; // required for an "individual"-billingType vendor's rate, absent for "invoiced"
@@ -96,8 +107,12 @@ export interface PayRate {
   // alongside `amount`. Editing the Completed rate afterward does NOT
   // retroactively recompute this one — re-enter "NN%" again to refresh it.
   percentOfCompleted?: number;
+  // "YYYY-MM-DD" — this revision is in force from this date forward, up
+  // until a later revision of the same rateKey takes over. Defaults to the
+  // day it was entered ("change starting now").
+  effectiveFrom: string;
   createdAt: string;
-  updatedAt?: string;
+  createdBy?: string;
 }
 
 export interface InvoiceLineItem {

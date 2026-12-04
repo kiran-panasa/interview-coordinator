@@ -25,14 +25,13 @@ import {
   getPrograms, createProgram, updateProgram, deleteProgram,
   getTemplates, updateTemplate, getCandidates, updateCandidate,
   getBlockedDates, createBlockedDate, updateBlockedDate, deleteBlockedDate,
-  getPayRates, addPayRate, updatePayRate, deletePayRate,
+  getPayRates, addPayRateRevision, deletePayRateKey,
 } from "../../api/firestore";
 import { useAuth } from "../../AuthContext";
 import Modal from "../../components/Modal";
 import Toast from "../../components/Toast";
 import Button from "../../components/Button";
 import DatePicker from "../../components/DatePicker";
-import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { usePagination } from "../../hooks/usePagination";
 
 const BLANK_INVITE = { name: "", phone: "", email: "", role: "interviewer", vendorId: "" };
@@ -567,25 +566,18 @@ export default function SettingsPage() {
   };
 
   // ── Pay Rates handlers ─────────────────────────────────────────────────────
+  // A rate is never edited in place — this always adds a NEW revision (see
+  // the PayRate type's own comment), effective from today, even when a
+  // current one already exists for this exact cell.
   const handleAddPayRate = async (data) => {
-    // Silently refuses a duplicate (vendor[+panelist], duration, outcome)
-    // combo — editing the existing row's amount is "update", not "add
-    // another".
-    const dup = payRates.find(r =>
-      r.vendorId === data.vendorId && (r.interviewerId || null) === (data.interviewerId || null)
-      && r.duration === data.duration && r.outcome === data.outcome
-    );
-    if (dup) { setToast({ message: "A rate for this duration and outcome already exists here — edit it instead.", type: "error" }); return; }
-    await addPayRate(data);
+    await addPayRateRevision(data, currentUser.uid);
     await refetchPayRates();
   };
-  const handleUpdatePayRateAmount = async (id, amount, percentOfCompleted) => {
-    await updatePayRate(id, amount, percentOfCompleted);
-    await refetchPayRates();
-  };
-  const handleDeletePayRate = async (rate) => {
-    if (!confirm(`Delete this rate (${rate.duration} min · ${STATUS_LABELS[rate.outcome] || rate.outcome})?`)) return;
-    await deletePayRate(rate.id);
+  // Wipes a cell's entire history — used when a cell is blanked back to
+  // "unpaid" or its whole Duration/Outcome column is removed (PayRatesTab
+  // confirms first in both cases).
+  const handleDeletePayRateKey = async (rateKey) => {
+    await deletePayRateKey(rateKey);
     await refetchPayRates();
   };
 
@@ -852,8 +844,7 @@ export default function SettingsPage() {
         <PayRatesTab
           payRates={payRates} vendors={vendors} users={users}
           handleAddPayRate={handleAddPayRate}
-          handleUpdatePayRateAmount={handleUpdatePayRateAmount}
-          handleDeletePayRate={handleDeletePayRate}
+          handleDeletePayRateKey={handleDeletePayRateKey}
         />
       )}
 

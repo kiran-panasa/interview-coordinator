@@ -1,4 +1,5 @@
 import { PAYABLE_OUTCOMES } from "../types";
+import { activeRateAsOf } from "./payRateHistory";
 
 // Shared by every invoice surface (a vendor's own "Invoice" tab and an
 // individual interviewer's own invoice page) — tallies a set of already-
@@ -9,7 +10,11 @@ import { PAYABLE_OUTCOMES } from "../types";
 // which rate set applies (pass only that vendor's own payRates, or only
 // the shared "individual" ones — see the PayRate type's own comment on why
 // pricing is scoped by WHO, not by program) — this function only counts
-// and prices what it's handed.
+// and prices what it's handed. `payRates` is the FULL revision history for
+// that scope (not pre-resolved to "current") — each interview is priced at
+// whatever rate was actually in force on ITS OWN scheduled date, never
+// "today's" rate, so a later rate revision never silently reaches back and
+// changes how an already-worked interview prices out.
 //
 // Any of PAYABLE_OUTCOMES counts (every interview status that represents
 // something that actually happened) — which ones are actually priced above
@@ -17,19 +22,25 @@ import { PAYABLE_OUTCOMES } from "../types";
 // (scheduled, pending_acceptance — hasn't happened yet) is skipped
 // entirely, same as it would be if it had no rate.
 export function computeInvoice(interviews, payRates) {
-  const rateByKey = new Map(payRates.map(r => [`${r.duration}|${r.outcome}`, r]));
+  const todayIso = new Date().toISOString().slice(0, 10);
   const lineItemsByKey = new Map();
   const byInterviewer = new Map();
 
   interviews.forEach(iv => {
     if (!PAYABLE_OUTCOMES.includes(iv.status)) return;
-    const key = `${iv.duration || 0}|${iv.status}`;
-    const rate = rateByKey.get(key);
+    const duration = iv.duration || 0;
+    const asOf = iv.scheduledDate || todayIso;
+    const rate = activeRateAsOf(payRates, duration, iv.status, iv.interviewerId, asOf);
     const amount = rate ? rate.amount : 0;
+    // Keyed by the SPECIFIC rate revision used, not just duration+outcome —
+    // a rate revised partway through the invoice period naturally produces
+    // two line items (old rate's count/subtotal, new rate's own), instead
+    // of silently averaging or misreporting a single blended rate.
+    const key = `${duration}|${iv.status}|${rate ? rate.id : "none"}`;
 
     if (!lineItemsByKey.has(key)) {
       lineItemsByKey.set(key, {
-        duration: iv.duration || 0,
+        duration,
         outcome: iv.status,
         count: 0,
         rate: amount,

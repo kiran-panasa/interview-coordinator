@@ -24,6 +24,8 @@ import DatePicker from "../../components/DatePicker";
 import SkillsSelect from "../../components/SkillsSelect";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { PAYABLE_OUTCOMES } from "../../types";
+import { rateKeyFor, resolveCurrentPayRates, historyFor } from "../../utils/payRateHistory";
+import { RateHistoryList } from "../../features/settings/PayRatesTab";
 
 const NAV = [
   { id: "panelists",   label: "Panelists",       icon: Users },
@@ -60,14 +62,18 @@ function Card({ children, className = "" }) {
 // panelists is null for an "invoiced" vendor's one flat grid; the full
 // panelist list for an "individual" vendor's merged grid (one Panelist
 // column, every panelist's rows together — same shape as the editable
-// grid in Settings → Pay Rates, just read-only here).
-function ReadOnlyRateGrid({ rates, panelists }) {
-  if (!rates.length) return <p className="text-xs text-gray-400">No rates set yet.</p>;
-  const durations = [...new Set(rates.map(r => r.duration))].sort((a, b) => a - b);
-  const outcomes = PAYABLE_OUTCOMES.filter(o => rates.some(r => r.outcome === o));
-  const rateFor = (d, o, ivrId) => rates.find(r => r.duration === d && r.outcome === o && (ivrId == null || r.interviewerId === ivrId));
+// grid in Settings → Pay Rates, just read-only here). `rates` is this
+// vendor's FULL revision history — only the CURRENT one per cell is shown
+// here, with its own history list (same component the admin's own grid
+// uses) when a cell has been revised before.
+function ReadOnlyRateGrid({ vendorId, rates, panelists }) {
+  const currentRates = resolveCurrentPayRates(rates);
+  if (!currentRates.length) return <p className="text-xs text-gray-400">No rates set yet.</p>;
+  const durations = [...new Set(currentRates.map(r => r.duration))].sort((a, b) => a - b);
+  const outcomes = PAYABLE_OUTCOMES.filter(o => currentRates.some(r => r.outcome === o));
+  const rateFor = (d, o, ivrId) => currentRates.find(r => r.duration === d && r.outcome === o && (ivrId == null || r.interviewerId === ivrId));
   const rows = panelists
-    ? panelists.filter(p => rates.some(r => r.interviewerId === p.id)).flatMap(p => durations.map(d => ({ panelist: p, duration: d })))
+    ? panelists.filter(p => currentRates.some(r => r.interviewerId === p.id)).flatMap(p => durations.map(d => ({ panelist: p, duration: d })))
     : durations.map(d => ({ panelist: null, duration: d }));
   return (
     <div className="overflow-x-auto">
@@ -96,9 +102,15 @@ function ReadOnlyRateGrid({ rates, panelists }) {
                 <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">{d} min</td>
                 {outcomes.map(o => {
                   const r = rateFor(d, o, ivrId);
+                  const key = rateKeyFor(vendorId, ivrId, d, o);
                   return (
                     <td key={o} className="px-3 py-1.5 text-right font-bold text-gray-800 whitespace-nowrap">
-                      {r ? `₹${r.amount.toLocaleString("en-IN")}${r.percentOfCompleted != null ? ` (${r.percentOfCompleted}%)` : ""}` : <span className="text-gray-300 font-normal">—</span>}
+                      {r ? (
+                        <span className="inline-flex items-center">
+                          {`₹${r.amount.toLocaleString("en-IN")}${r.percentOfCompleted != null ? ` (${r.percentOfCompleted}%)` : ""}`}
+                          <RateHistoryList history={historyFor(rates, key)} />
+                        </span>
+                      ) : <span className="text-gray-300 font-normal">—</span>}
                     </td>
                   );
                 })}
@@ -955,7 +967,7 @@ export default function VendorDashboardPage() {
                      what's being paid without needing to ask. */}
                   <Card className="p-5">
                     <p className="text-sm font-bold text-gray-800 mb-3">Rate Card</p>
-                    <ReadOnlyRateGrid rates={thisVendorRates} panelists={isInvoicedVendor ? null : interviewers} />
+                    <ReadOnlyRateGrid vendorId={vendorId} rates={thisVendorRates} panelists={isInvoicedVendor ? null : interviewers} />
                   </Card>
 
                   {isAdminBrowsing && isInvoicedVendor && (
