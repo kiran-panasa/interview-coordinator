@@ -455,20 +455,6 @@ export default function PayRatesTab({ payRates, vendors, users, allPrograms, han
         <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2">
           <IndianRupee className="w-4 h-4 text-gray-400" /> Pay Rates
         </h2>
-        <p className="text-xs text-gray-400 mt-1 max-w-2xl">
-          What each interview outcome pays, by Duration — multiplied against actual interview counts to generate
-          invoices. An "Invoiced" vendor gets one flat grid; an "Individual" vendor gets one independent grid per
-          panelist instead, since there's no single company price to set — removing a Duration/Outcome only ever
-          affects that one panelist. Billing type is set under
-          Settings → General → Vendors. Click any cell to set its price — type a plain amount, or "30%" to price it
-          as a percentage of that row's own Completed rate. Blank means unpaid. "×" next to a Duration/Outcome
-          removes it (and any rates already set there, after confirming). Changing an already-priced cell never
-          overwrites it — the old amount is kept as history (the small clock icon next to a cell) and stays what
-          every past interview priced out at; only interviews from today forward use the new amount. Most vendors
-          never need this, but "+ Add Program" lets a duration/outcome price differently per program (e.g. Academy
-          90 min Completed paid differently from Edge 90 min Completed) when it genuinely has to — pick several
-          programs at once there if they should all share the same price instead of a separate row each.
-        </p>
       </div>
 
       {vendors.length === 0 ? (
