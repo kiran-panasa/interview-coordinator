@@ -130,6 +130,23 @@ export interface PayRate {
   createdBy?: string;
 }
 
+// Global, app-wide default % of a Completed rate for other outcomes (e.g.
+// Partially Completed always defaults to 50%, No Show to 30%) — set ONCE
+// here (Settings → Pay Rates' own top card) instead of per vendor/panelist.
+// Entering any Completed rate anywhere (any vendor, panelist, duration,
+// program) auto-fills these as sibling rates at that SAME scope the moment
+// it's saved (see handleAddPayRate, SettingsPage.jsx) — never overwrites a
+// cell that already has its own current rate. An outcome absent here is
+// simply never auto-filled, and auto-filled cells behave exactly like any
+// manually-entered one afterward (editable, removable, has its own
+// history) — this is a one-time autofill convenience, not a live link back
+// to this setting.
+export interface PayRateDefaultPercentages {
+  percentages: Partial<Record<InterviewStatus, number>>;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 export interface InvoiceLineItem {
   programId: string;
   programName: string;

@@ -228,6 +228,20 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
   // until "+ Add Outcome" brings it in on demand, and drops out again on
   // the next load if it's still never been given a rate.
   const [outcomes, setOutcomes] = useState(() => PAYABLE_OUTCOMES.filter(o => o === "completed" || existingOutcomes.includes(o)));
+  // Picks up an outcome that just got a rate from OUTSIDE a direct "+ Add
+  // Outcome" click — namely the global default-% autofill (see
+  // handleAddPayRate, SettingsPage.jsx), which can silently give a scope
+  // its first-ever Partially Completed/No Show rate the moment a Completed
+  // one is entered. Without this, that new column's data would exist but
+  // stay invisible here until the next full page load re-seeded `outcomes`
+  // from it.
+  useEffect(() => {
+    setOutcomes(cur => {
+      const missing = existingOutcomes.filter(o => !cur.includes(o));
+      return missing.length ? [...cur, ...missing] : cur;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [existingOutcomes.join(",")]);
   const [addingDuration, setAddingDuration] = useState(false);
   const [newDuration, setNewDuration] = useState("");
   // Opt-in only — absent entirely (the default for every duration) means
@@ -479,6 +493,64 @@ function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handle
   );
 }
 
+// One outcome's default % of Completed, click-to-edit same as any other
+// percentage field in this file — blank means "don't auto-fill this
+// outcome at all."
+function DefaultPercentField({ outcome, value, onChange }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value != null ? String(value) : "");
+  const commit = () => {
+    setEditing(false);
+    const trimmed = draft.trim();
+    if (trimmed === "") { if (value != null) onChange(null); return; }
+    const n = Number(trimmed);
+    if (isNaN(n) || n < 0) { setDraft(value != null ? String(value) : ""); return; }
+    if (n !== value) onChange(n);
+  };
+  return (
+    <div className="flex items-center gap-2 border border-gray-100 rounded-xl px-3 py-2">
+      <span className="text-xs font-semibold text-gray-600">{STATUS_LABELS[outcome] || outcome}</span>
+      {editing ? (
+        <input autoFocus value={draft} onChange={e => setDraft(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") { setDraft(value != null ? String(value) : ""); setEditing(false); } }}
+          onBlur={commit}
+          placeholder="%" className="w-14 text-xs font-bold text-right border-b border-brand-400 focus:outline-none bg-transparent" />
+      ) : (
+        <button onClick={() => { setDraft(value != null ? String(value) : ""); setEditing(true); }}
+          className={`text-xs font-bold hover:underline ${value != null ? "text-gray-800" : "text-brand-600"}`}>
+          {value != null ? `${value}%` : "+ %"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// App-wide defaults (Partially Completed always 50% of Completed, No Show
+// always 30%, etc.) — set ONCE here instead of per vendor/panelist. The
+// moment ANY Completed rate is entered anywhere (any vendor, panelist,
+// duration, program), these auto-fill as sibling rates at that same scope
+// (see handleAddPayRate, SettingsPage.jsx) — never overwriting a cell that
+// already has its own rate. An outcome left blank here is simply never
+// auto-filled; a vendor/panelist who doesn't want an auto-filled outcome at
+// all can still remove that column as usual.
+function DefaultPercentagesCard({ defaults, onChange }) {
+  const outcomes = PAYABLE_OUTCOMES.filter(o => o !== "completed");
+  return (
+    <div className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft p-5">
+      <p className="text-sm font-bold text-gray-800 mb-1">Default % of Completed</p>
+      <p className="text-xs text-gray-400 mb-3 max-w-2xl">
+        Set once here — entering a Completed rate anywhere auto-fills these outcomes at this percentage, for
+        every vendor and panelist, instead of typing it in per cell. Leave one blank to never auto-fill it.
+      </p>
+      <div className="flex flex-wrap gap-3">
+        {outcomes.map(o => (
+          <DefaultPercentField key={o} outcome={o} value={defaults?.percentages?.[o]} onChange={pct => onChange(o, pct)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // The admin-configured pricing table invoice generation (both a vendor's
 // own "Invoice" tab and an individual interviewer's own invoice page)
 // multiplies interview counts against — see src/utils/invoiceCalc.js. One
@@ -488,7 +560,10 @@ function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handle
 // label, each panelist paid on their own) gets one independent grid per
 // panelist instead, since there's no company-wide price to set and no
 // panelist's own Duration/Outcome choices should affect another's.
-export default function PayRatesTab({ payRates, vendors, users, allPrograms, handleAddPayRate, handleDeletePayRateKey }) {
+export default function PayRatesTab({
+  payRates, vendors, users, allPrograms, payRateDefaults, handleSetPayRateDefaultPercentage,
+  handleAddPayRate, handleDeletePayRateKey,
+}) {
   return (
     <div className="space-y-5">
       <div>
@@ -496,6 +571,8 @@ export default function PayRatesTab({ payRates, vendors, users, allPrograms, han
           <IndianRupee className="w-4 h-4 text-gray-400" /> Pay Rates
         </h2>
       </div>
+
+      <DefaultPercentagesCard defaults={payRateDefaults} onChange={handleSetPayRateDefaultPercentage} />
 
       {vendors.length === 0 ? (
         <p className="text-xs text-gray-400">No vendors defined yet — add one under Settings → General first.</p>

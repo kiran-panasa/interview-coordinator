@@ -21,4 +21,5 @@ export * from "./interviewIntegrity";
 export * from "./inboundRequests";
 export * from "./panelistAuditRubrics";
 export * from "./payRates";
+export * from "./payRateDefaults";
 export * from "./invoices";

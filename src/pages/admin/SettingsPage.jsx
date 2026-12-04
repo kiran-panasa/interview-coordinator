@@ -26,8 +26,9 @@ import {
   getTemplates, updateTemplate, getCandidates, updateCandidate,
   getBlockedDates, createBlockedDate, updateBlockedDate, deleteBlockedDate,
   getPayRates, addPayRateRevision, deletePayRateKey,
+  getPayRateDefaultPercentages, setPayRateDefaultPercentage,
 } from "../../api/firestore";
-import { rateKeyFor } from "../../utils/payRateHistory";
+import { rateKeyFor, resolveCurrentPayRates } from "../../utils/payRateHistory";
 import { useAuth } from "../../AuthContext";
 import Modal from "../../components/Modal";
 import Toast from "../../components/Toast";
@@ -119,6 +120,7 @@ export default function SettingsPage() {
   const [addingRound,  setAddingRound]  = useState(false);
 
   const [payRates, setPayRates] = useState([]);
+  const [payRateDefaults, setPayRateDefaults] = useState({ percentages: {} });
   const [vendors,        setVendors]        = useState([]);
   const [newVendorName,  setNewVendorName]  = useState("");
   const [newVendorBillingType, setNewVendorBillingType] = useState("individual");
@@ -189,6 +191,7 @@ export default function SettingsPage() {
     getPrograms().then(setPrograms);
     getBlockedDates().then(setBlockedDates);
     getPayRates().then(setPayRates);
+    getPayRateDefaultPercentages().then(setPayRateDefaults);
   }, []);
 
   // ── User Management handlers ──────────────────────────────────────────────
@@ -583,7 +586,44 @@ export default function SettingsPage() {
       rateKey: rateKeyFor(data.vendorId, data.interviewerId, data.duration, data.outcome, data.programIds),
       effectiveFrom, createdAt: new Date().toISOString(), createdBy: currentUser.uid,
     };
-    setPayRates(cur => [...cur, newRate]);
+    let nextPayRates = [...payRates, newRate];
+
+    // Auto-fill sibling outcomes from the global default percentages
+    // (Settings → Pay Rates' own top card) the instant a Completed rate is
+    // entered anywhere — every vendor, every panelist, no per-cell setup
+    // needed. Never overwrites a cell that already has its own current rate.
+    if (data.outcome === "completed") {
+      const currentKeys = new Set(resolveCurrentPayRates(payRates).map(r => r.rateKey));
+      for (const [outcome, pct] of Object.entries(payRateDefaults.percentages || {})) {
+        if (pct == null) continue;
+        const siblingKey = rateKeyFor(data.vendorId, data.interviewerId, data.duration, outcome, data.programIds);
+        if (currentKeys.has(siblingKey)) continue;
+        const siblingData = {
+          vendorId: data.vendorId, vendorName: data.vendorName,
+          ...(data.interviewerId ? { interviewerId: data.interviewerId, interviewerName: data.interviewerName } : {}),
+          ...(data.programIds ? { programIds: data.programIds, programNames: data.programNames } : {}),
+          duration: data.duration, outcome, amount: Math.round(data.amount * (pct / 100)), percentOfCompleted: pct,
+        };
+        const siblingId = await addPayRateRevision(siblingData, currentUser.uid);
+        nextPayRates = [...nextPayRates, {
+          id: siblingId, ...siblingData, rateKey: siblingKey,
+          effectiveFrom, createdAt: new Date().toISOString(), createdBy: currentUser.uid,
+        }];
+      }
+    }
+    setPayRates(nextPayRates);
+  };
+  // One outcome's default % of Completed, applied automatically wherever a
+  // Completed rate is entered (see handleAddPayRate above) — editable any
+  // time; changing it only affects FUTURE auto-fills, never rewrites a rate
+  // already auto-filled under the old percentage.
+  const handleSetPayRateDefaultPercentage = async (outcome, pct) => {
+    await setPayRateDefaultPercentage(outcome, pct, currentUser.uid);
+    setPayRateDefaults(cur => {
+      const percentages = { ...cur.percentages };
+      if (pct == null) delete percentages[outcome]; else percentages[outcome] = pct;
+      return { ...cur, percentages };
+    });
   };
   // Wipes a cell's entire history — used when a cell is blanked back to
   // "unpaid" or its whole Duration/Outcome column is removed (PayRatesTab
@@ -855,6 +895,7 @@ export default function SettingsPage() {
       {activeSection === "Pay Rates" && (
         <PayRatesTab
           payRates={payRates} vendors={vendors} users={users} allPrograms={programs}
+          payRateDefaults={payRateDefaults} handleSetPayRateDefaultPercentage={handleSetPayRateDefaultPercentage}
           handleAddPayRate={handleAddPayRate}
           handleDeletePayRateKey={handleDeletePayRateKey}
         />
