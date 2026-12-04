@@ -226,13 +226,24 @@ function RateGrid({ rates, panelists, onUpsertCell, deleteRate }) {
   const applyDefaultToAll = (outcome) => {
     const pct = outcomeDefaultPct[outcome];
     if (pct == null) return;
+    let filled = 0, skipped = 0;
     rows.forEach(({ panelist, duration }) => {
       const ivrId = panelist?.id;
       if (rateFor(duration, outcome, ivrId)) return; // never overwrites an existing rate
       const completedRate = rateFor(duration, "completed", ivrId);
-      if (!completedRate) return; // nothing to compute a % of for this row
+      if (!completedRate) { skipped++; return; } // nothing to compute a % of for this row yet
       onUpsertCell(duration, outcome, null, Math.round(completedRate.amount * (pct / 100)), pct, ivrId);
+      filled++;
     });
+    // A row with no Completed rate yet has nothing to compute this % off
+    // of, so it's silently skipped rather than errored — but with every
+    // row skipped, the whole click would otherwise look like it did
+    // nothing at all, so that specific case gets called out explicitly.
+    if (filled === 0 && skipped > 0) {
+      alert(`Nothing filled — set a Completed rate first for at least one row here, then Apply to all again.`);
+    } else if (skipped > 0) {
+      alert(`Filled ${filled} cell(s). Skipped ${skipped} with no Completed rate set yet — fill those in, then Apply to all again.`);
+    }
   };
 
   return (
