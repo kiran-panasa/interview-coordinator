@@ -427,11 +427,16 @@ function VendorCard({ v, isNoVendor, rates, panelists, allPrograms, handleAddPay
       <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
         <p className="text-sm font-bold text-gray-800 flex items-center gap-2">
           {isNoVendor ? <UserX className="w-4 h-4 text-gray-400" /> : <Building2 className="w-4 h-4 text-gray-400" />} {v.name}
-          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
-            isInvoiced ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-gray-50 text-gray-500 ring-gray-200"
-          }`}>
-            {isInvoiced ? "Invoiced" : "Individual"}
-          </span>
+          {/* "No Vendor" is always "individual" (there's no company behind
+             it to ever invoice) — the badge only means something for a
+             REAL vendor, where it's an admin choice between the two. */}
+          {!isNoVendor && (
+            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
+              isInvoiced ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-gray-50 text-gray-500 ring-gray-200"
+            }`}>
+              {isInvoiced ? "Invoiced" : "Individual"}
+            </span>
+          )}
         </p>
       </div>
       {isInvoiced ? (
