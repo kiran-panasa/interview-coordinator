@@ -9,7 +9,6 @@ const CURRENT_LABEL = {
   no_show:             "No Show",
   dropped_off:         "Candidate Drop-Off",
   cancelled:            "Cancelled",
-  no_feedback_submitted: "Feedback Never Submitted",
 };
 
 const STATUS_OPTIONS = [

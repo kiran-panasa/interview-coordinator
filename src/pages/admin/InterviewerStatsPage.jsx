@@ -61,7 +61,6 @@ const STATUS_OPTIONS = [
   { id: "no_show",             name: "Student No-show" },
   { id: "dropped_off",         name: "Candidate Drop-Off" },
   { id: "declined",            name: "Declined" },
-  { id: "no_feedback_submitted", name: "Feedback Never Submitted" },
 ];
 const RELEVANT_STATUSES = STATUS_OPTIONS.map(s => s.id);
 
@@ -240,7 +239,7 @@ export default function InterviewerStatsPage() {
   // Every count column gets its own per-duration breakdown, keyed by
   // minutes (e.g. { 60: 2, 90: 4 }) — Completed and Completed (Resumed)
   // are tracked separately since they're already separate payment buckets.
-  const COUNT_FIELDS = ["completed", "completedResumed", "partiallyCompleted", "cancelled", "noShow", "droppedOff", "declined", "noFeedbackSubmitted", "overdueFeedback"];
+  const COUNT_FIELDS = ["completed", "completedResumed", "partiallyCompleted", "cancelled", "noShow", "droppedOff", "declined", "overdueFeedback"];
 
   const getRow = (map, email, name) => {
     if (!map.has(email)) {
@@ -300,7 +299,6 @@ export default function InterviewerStatsPage() {
       else if (iv.status === "no_show") bump(row, "noShow", iv.duration);
       else if (iv.status === "dropped_off") bump(row, "droppedOff", iv.duration);
       else if (iv.status === "declined") bump(row, "declined", iv.duration);
-      else if (iv.status === "no_feedback_submitted") bump(row, "noFeedbackSubmitted", iv.duration);
     });
 
     // A resumed interview's earlier session(s) live only in priorSessions,
@@ -546,7 +544,7 @@ export default function InterviewerStatsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gray-100">
-                {["Interviewer", "Completed", "Completed (Resumed)", "Partially Completed", "Cancelled", "Student No-show", "Candidate Drop-Off", "Declined", "Feedback Never Submitted", "Feedback Overdue"].map((h, i) => (
+                {["Interviewer", "Completed", "Completed (Resumed)", "Partially Completed", "Cancelled", "Student No-show", "Candidate Drop-Off", "Declined", "Feedback Overdue"].map((h, i) => (
                   <th key={i} className={`text-xs font-semibold text-gray-400 uppercase tracking-wide px-4 py-3 ${i === 0 ? "text-left" : "text-right"}`}>
                     {h}
                   </th>
@@ -567,7 +565,6 @@ export default function InterviewerStatsPage() {
                   <td className="px-4 py-3 text-right text-orange-600 whitespace-nowrap">{r.noShowDisplay}</td>
                   <td className="px-4 py-3 text-right text-rose-600 whitespace-nowrap">{r.droppedOffDisplay}</td>
                   <td className="px-4 py-3 text-right text-red-600 whitespace-nowrap">{r.declinedDisplay}</td>
-                  <td className="px-4 py-3 text-right text-red-700 whitespace-nowrap" title="Auto-closed — feedback was never submitted at all">{r.noFeedbackSubmittedDisplay}</td>
                   <td className="px-4 py-3 text-right text-red-700 font-bold whitespace-nowrap" title="Still sitting in Scheduled past its own feedback deadline">{r.overdueFeedbackDisplay}</td>
                 </tr>
               ))}
@@ -582,7 +579,6 @@ export default function InterviewerStatsPage() {
                 <td className="px-4 py-3 text-right font-bold text-orange-600 whitespace-nowrap">{totals.noShowDisplay}</td>
                 <td className="px-4 py-3 text-right font-bold text-rose-600 whitespace-nowrap">{totals.droppedOffDisplay}</td>
                 <td className="px-4 py-3 text-right font-bold text-red-600 whitespace-nowrap">{totals.declinedDisplay}</td>
-                <td className="px-4 py-3 text-right font-bold text-red-700 whitespace-nowrap">{totals.noFeedbackSubmittedDisplay}</td>
                 <td className="px-4 py-3 text-right font-bold text-red-700 whitespace-nowrap">{totals.overdueFeedbackDisplay}</td>
               </tr>
             </tfoot>

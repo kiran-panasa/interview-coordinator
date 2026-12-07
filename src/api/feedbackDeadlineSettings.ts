@@ -11,13 +11,10 @@ const SETTINGS_DOC = doc(db, "settings", "feedbackDeadline");
 // — not an arbitrary placeholder, so the feature enforces it from the
 // moment it ships, with no separate first-time setup step required. What a
 // late submission actually pays is configured separately, as
-// LATE_FEEDBACK_OUTCOME's own rate in Pay Rates. neverSubmittedGraceDays
-// starts disabled (null) — auto-closing a status is a bigger step than
-// just flagging one, so it's opt-in, not a numeric default.
+// LATE_FEEDBACK_OUTCOME's own rate in Pay Rates.
 const DEFAULTS: FeedbackDeadlineSettings = {
   graceDays: 0,
   graceTime: "23:59",
-  neverSubmittedGraceDays: null,
 };
 
 export function subscribeToFeedbackDeadlineSettings(

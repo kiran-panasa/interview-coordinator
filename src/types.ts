@@ -70,7 +70,7 @@ export interface Vendor {
 // every one of these as an option; which ones actually get a rate (and
 // therefore get paid) is entirely the admin's call per vendor/individual.
 export const PAYABLE_OUTCOMES: InterviewStatus[] = [
-  "completed", "partially_completed", "no_show", "dropped_off", "cancelled", "declined", "no_feedback_submitted",
+  "completed", "partially_completed", "no_show", "dropped_off", "cancelled", "declined",
 ];
 
 // NOT a real Interview.status — a Pay Rates-only pseudo-outcome for a
@@ -453,14 +453,6 @@ export interface FeedbackDeadlineSettings {
   // 6th itself).
   graceDays: number;
   graceTime: string; // "HH:mm", 24-hour, IST — e.g. "23:59"
-  // Extra days AFTER the deadline above before the nightly cron (api/cron/
-  // close-overdue-feedback.js) force-closes a still-"scheduled" interview
-  // to "no_feedback_submitted". null/undefined = disabled — nothing is
-  // ever auto-closed, only the "Feedback Overdue" flag shows, same as
-  // today. 0 means "close it the moment the deadline itself passes, no
-  // extra grace." Deliberately opt-in (not a numeric default) since
-  // auto-changing a status is a bigger step than just flagging one.
-  neverSubmittedGraceDays?: number | null;
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -790,18 +782,7 @@ export type InterviewStatus =
   | "no_show"
   | "dropped_off"
   | "cancelled"
-  | "declined"
-  // Automatic, terminal — set only by the nightly cron (api/cron/
-  // close-overdue-feedback.js) when a "scheduled" interview's feedback
-  // deadline (Settings -> General -> Feedback Deadline) plus its own
-  // extra "auto-close after" grace period (neverSubmittedGraceDays) has
-  // passed with feedback still never submitted. The interview itself is
-  // otherwise untouched — only status changes, so History still shows
-  // exactly what happened (or didn't). Priced like any other
-  // PAYABLE_OUTCOMES entry in Pay Rates — no rate configured for it means
-  // ₹0, same "missing rate" convention as every other outcome, which is
-  // the default/expected case here (nothing was delivered to pay for).
-  | "no_feedback_submitted";
+  | "declined";
 
 export interface AiReportCompetency {
   name: string;

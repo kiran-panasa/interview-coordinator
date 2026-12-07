@@ -138,7 +138,6 @@ export default function GeneralTab({
   const fbDeadlineDirty = fbDeadlineForm && fbDeadlineSettings && (
     fbDeadlineForm.graceDays !== fbDeadlineSettings.graceDays
     || fbDeadlineForm.graceTime !== fbDeadlineSettings.graceTime
-    || (fbDeadlineForm.neverSubmittedGraceDays ?? null) !== (fbDeadlineSettings.neverSubmittedGraceDays ?? null)
   );
 
   const handleSaveFbDeadlineSettings = async () => {
@@ -287,16 +286,12 @@ export default function GeneralTab({
             0 days means "the same day." An interview still sitting in "Scheduled" past this deadline is flagged as
             overdue (Interviews page, Interviewer Statistics, Vendor Dashboard). What a LATE submission actually
             pays is set in Settings → Pay Rates, same as any other outcome (its own rate per vendor/panelist, or a
-            default % of Completed) — look for "Completed (Late Feedback)" there, under "+ Add Outcome". If feedback
-            is STILL never submitted, "Auto-close after" (below) optionally force-closes it automatically once that
-            many EXTRA days pass — its status becomes "Feedback Never Submitted", its own Pay Rates outcome too
-            (no rate configured there means ₹0, same convention as any other outcome). Leave blank to never
-            auto-close — it'll just stay flagged overdue indefinitely instead.
+            default % of Completed) — look for "Completed (Late Feedback)" there, under "+ Add Outcome".
           </p>
           {!fbDeadlineForm ? (
             <p className="text-xs text-gray-400">Loading…</p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Days after the interview</label>
                 <input type="number" min={0} max={30} value={fbDeadlineForm.graceDays}
@@ -307,16 +302,6 @@ export default function GeneralTab({
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Due by (IST)</label>
                 <input type="time" value={fbDeadlineForm.graceTime}
                   onChange={e => setFbDeadlineForm(f => ({ ...f, graceTime: e.target.value }))}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Auto-close after (extra days)</label>
-                <input type="number" min={0} max={60} placeholder="Never"
-                  value={fbDeadlineForm.neverSubmittedGraceDays ?? ""}
-                  onChange={e => {
-                    const v = e.target.value.trim();
-                    setFbDeadlineForm(f => ({ ...f, neverSubmittedGraceDays: v === "" ? null : Math.max(0, Math.round(Number(v)) || 0) }));
-                  }}
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
               </div>
             </div>

@@ -12,11 +12,6 @@ export const STYLES = {
   // before there was anything meaningful to assess. Rose, not orange/amber,
   // so it reads as its own thing at a glance rather than a shade of no-show.
   dropped_off:        "bg-rose-50 text-rose-600 ring-rose-200 [&>span]:bg-rose-500",
-  // Auto-closed by the nightly cron (api/cron/close-overdue-feedback.js) —
-  // a real terminal status, distinct from the "Feedback Overdue" flag
-  // (still "scheduled", not yet force-closed). Darker red than declined/
-  // no_show since it represents a harder stop (feedback will never come).
-  no_feedback_submitted: "bg-red-50 text-red-700 ring-red-200 [&>span]:bg-red-600",
   active:             "bg-emerald-50 text-emerald-700 ring-emerald-200 [&>span]:bg-emerald-500",
   pending:            "bg-amber-50 text-amber-700 ring-amber-200 [&>span]:bg-amber-500",
   admin:              "bg-brand-50 text-brand-700 ring-brand-200 [&>span]:bg-brand-500",
@@ -44,7 +39,6 @@ export const LABELS = {
   declined:           "Declined",
   no_show:            "No Show",
   dropped_off:        "Candidate Drop-Off",
-  no_feedback_submitted: "Feedback Never Submitted",
   active:             "Active",
   pending:            "Pending",
   admin:              "Admin",
