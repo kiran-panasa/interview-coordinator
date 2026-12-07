@@ -35,7 +35,7 @@ function lineItemsTable(lineItems, total) {
   const rows = lineItems.map(l => `
     <tr>
       <td>${l.duration} min</td>
-      <td>${OUTCOME_LABEL[l.outcome] || l.outcome}</td>
+      <td>${OUTCOME_LABEL[l.outcome] || l.outcome}${l.late ? ` <span class="missing">(late feedback)</span>` : ""}</td>
       <td class="num">${l.count}</td>
       <td class="num">${l.hasRate ? `₹${l.rate.toLocaleString("en-IN")}` : `<span class="missing">no rate set</span>`}</td>
       <td class="num">₹${l.subtotal.toLocaleString("en-IN")}</td>

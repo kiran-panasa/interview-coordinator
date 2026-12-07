@@ -4,6 +4,7 @@ import { IndianRupee, ChevronLeft, ChevronRight, Building2, User as UserIcon, Pr
 import { useVendors, useUsers } from "../../hooks/queries";
 import { useAuth } from "../../AuthContext";
 import { getPayRates } from "../../api/payRates";
+import { getFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
 import {
   getInvoicesForMonth, createInvoice, markInvoiceProcessed, deleteInvoice,
 } from "../../api/invoices";
@@ -42,6 +43,7 @@ export default function AdminInvoicesPage() {
   const { data: vendors = [] } = useVendors();
   const { data: users = [] } = useUsers();
   const [payRates, setPayRates] = useState([]);
+  const [feedbackDeadlineSettings, setFeedbackDeadlineSettings] = useState(null);
   const [month, setMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d; });
   const [invoices, setInvoices] = useState([]);
   const [loadingInvoices, setLoadingInvoices] = useState(true);
@@ -54,6 +56,7 @@ export default function AdminInvoicesPage() {
   const periodEnd = monthEndIso(month);
 
   useEffect(() => { getPayRates().then(setPayRates); }, []);
+  useEffect(() => { getFeedbackDeadlineSettings().then(setFeedbackDeadlineSettings); }, []);
   useEffect(() => {
     setLoadingInvoices(true);
     getInvoicesForMonth(periodStart).then(setInvoices).finally(() => setLoadingInvoices(false));
@@ -117,7 +120,7 @@ export default function AdminInvoicesPage() {
       const allInterviews = await getVendorInterviewsCached(vendorId);
       const periodInterviews = allInterviews.filter(iv => iv.scheduledDate >= periodStart && iv.scheduledDate <= periodEnd);
       const rates = payRates.filter(r => r.vendorId === vendorId && !r.interviewerId);
-      const result = computeInvoice(periodInterviews, rates);
+      const result = computeInvoice(periodInterviews, rates, feedbackDeadlineSettings);
       await createInvoice({
         scope: "vendor", vendorId, vendorName: v?.name || "",
         periodStart, periodEnd, lineItems: result.lineItems, panelists: result.panelists, total: result.total,
@@ -144,7 +147,7 @@ export default function AdminInvoicesPage() {
         const u = users.find(x => x.id === pid);
         const periodInterviews = allInterviews.filter(iv => iv.interviewerId === pid && iv.scheduledDate >= periodStart && iv.scheduledDate <= periodEnd);
         const rates = payRates.filter(r => r.interviewerId === pid);
-        const result = computeInvoice(periodInterviews, rates);
+        const result = computeInvoice(periodInterviews, rates, feedbackDeadlineSettings);
         await createInvoice({
           scope: "individual", interviewerId: pid, interviewerName: u?.displayName || u?.email || "—",
           periodStart, periodEnd, lineItems: result.lineItems, panelists: result.panelists, total: result.total,
@@ -160,7 +163,7 @@ export default function AdminInvoicesPage() {
         const u = users.find(x => x.id === pid);
         const periodInterviews = allInterviews.filter(iv => iv.interviewerId === pid && iv.scheduledDate >= periodStart && iv.scheduledDate <= periodEnd);
         const rates = payRates.filter(r => r.interviewerId === pid);
-        const result = computeInvoice(periodInterviews, rates);
+        const result = computeInvoice(periodInterviews, rates, feedbackDeadlineSettings);
         await createInvoice({
           scope: "individual", interviewerId: pid, interviewerName: u?.displayName || u?.email || "—",
           periodStart, periodEnd, lineItems: result.lineItems, panelists: result.panelists, total: result.total,

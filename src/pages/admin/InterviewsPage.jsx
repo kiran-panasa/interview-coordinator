@@ -15,6 +15,8 @@ import BulkScheduleModal from "../../features/interviews/BulkScheduleModal";
 import { exportFeedbackToExcel } from "../../utils/feedbackExport";
 import { sendInviteConfirmationEmails } from "../../utils/inviteEmails";
 import { scheduleInterviewMeet, refreshMeetLink, correctInterviewStatus, getInterviewsForCandidateTemplate } from "../../api/interviews";
+import { getFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
+import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
 import { buildFeedbackFromCSV } from "../../services/import.service";
 import { useAuth } from "../../AuthContext";
 import {
@@ -108,6 +110,8 @@ export default function InterviewsPage() {
   const { data: usersAll    = [] } = useUsers();
   const { data: vendors     = [] } = useVendors();
   const { data: templates   = [] } = useTemplates();
+  const [feedbackDeadlineSettings, setFeedbackDeadlineSettings] = useState(null);
+  useEffect(() => { getFeedbackDeadlineSettings().then(setFeedbackDeadlineSettings).catch(() => {}); }, []);
   const { data: programs    = [] } = usePrograms();
   const { data: rounds      = [] } = useRounds();
   const interviewers = useMemo(() =>
@@ -2643,6 +2647,15 @@ export default function InterviewsPage() {
                     <p className="text-[11px] text-teal-600 mt-1 font-medium max-w-[180px] truncate"
                       title={`Reassigned from ${iv.lastReassignedFromName} to ${iv.lastReassignedToName} — ${iv.lastReassignReason}`}>
                       Reassigned{iv.reassignedCount > 1 ? ` ×${iv.reassignedCount}` : ""}: {iv.lastReassignedToName}
+                    </p>
+                  )}
+                  {/* Still "scheduled" past its own feedback deadline (see
+                     Settings → General → Feedback Deadline) — the thing an
+                     admin currently has to spot by manually checking
+                     yesterday's date every morning. */}
+                  {isFeedbackOverdue(iv, feedbackDeadlineSettings) && (
+                    <p className="text-[11px] text-red-600 mt-1 font-bold">
+                      Feedback Overdue
                     </p>
                   )}
                   {(iv.status === "completed" || iv.status === "partially_completed") && iv.resumedFromPartial && (

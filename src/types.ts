@@ -415,6 +415,34 @@ export interface InterviewerBreakSettings {
   updatedBy?: string;
 }
 
+// When a panelist must submit feedback (status moves off "scheduled") by,
+// and what happens in Pay Rates/invoicing if they miss it — see
+// src/utils/feedbackDeadline.js for the actual date math shared by every
+// read site (Interviews page's "Feedback Overdue" flag, Interviewer
+// Statistics/Vendor Dashboard's overdue counts, and computeInvoice's late
+// pay deduction). The deadline is always relative to the interview's OWN
+// scheduledDate, in IST, same timezone handling as every other interview
+// time calculation in this app (see toInterviewDateTime).
+export interface FeedbackDeadlineSettings {
+  // Days after the interview's own date the deadline falls on — 0 means
+  // "the same day" (e.g. a 6th-dated interview is due by graceTime on the
+  // 6th itself).
+  graceDays: number;
+  graceTime: string; // "HH:mm", 24-hour, IST — e.g. "23:59"
+  // % of the normal rate DEDUCTED (not kept) when feedback is submitted
+  // after the deadline — e.g. 50 means they're paid half of what that
+  // outcome would otherwise be worth, not zero and not the full rate. Only
+  // applies to outcomes that actually involve submitting feedback
+  // ("completed"/"partially_completed") — see isFeedbackLate. Feedback
+  // that's never submitted at all simply never becomes a payable outcome
+  // in the first place (the interview stays "scheduled" forever, which
+  // isn't in PAYABLE_OUTCOMES), so there's no separate "zero pay" case to
+  // configure here.
+  latePenaltyPercent: number;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 export interface InviteHistoryEntry {
   id: string;
   status: string;

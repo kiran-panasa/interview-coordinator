@@ -5,6 +5,8 @@ import { useInterviewsInDateRange } from "../../hooks/subscriptions";
 import { useTemplates, usePrograms, useUsers, useVendors } from "../../hooks/queries";
 import { exportInterviewerStats } from "../../utils/interviewerStatsExport";
 import { countsAsCompletedWork } from "../../utils/interviewCompletionStats";
+import { getFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
+import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
 import SkillsSelect from "../../components/SkillsSelect";
 
 // Defaults the report to the current month instead of reading the entire
@@ -82,6 +84,8 @@ export default function InterviewerStatsPage() {
   const [dateFrom,     setDateFrom]     = useState(firstOfMonthIso());
   const [dateTo,       setDateTo]       = useState(todayIso());
   const { interviews }   = useInterviewsInDateRange(dateFrom, dateTo);
+  const [feedbackDeadlineSettings, setFeedbackDeadlineSettings] = useState(null);
+  useEffect(() => { getFeedbackDeadlineSettings().then(setFeedbackDeadlineSettings).catch(() => {}); }, []);
   const { data: templates = [] } = useTemplates();
   const { data: programs  = [] } = usePrograms();
   const { data: usersAll  = [] } = useUsers();
@@ -212,10 +216,30 @@ export default function InterviewerStatsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interviews, dateFrom, dateTo, programIds, statuses, templateIds, interviewerEmails, vendorIds, durations, templateProgramById, usersByEmail]);
 
+  // Same filters as `filtered` above, minus the status multi-select (which
+  // excludes "scheduled" entirely) — "Feedback Overdue" is a cross-cutting
+  // flag on still-scheduled interviews, not one of the selectable outcome
+  // statuses, so it stays visible regardless of what's ticked there.
+  const overdueFiltered = useMemo(() => {
+    if (!feedbackDeadlineSettings) return [];
+    return interviews.filter(iv => {
+      if (!isFeedbackOverdue(iv, feedbackDeadlineSettings)) return false;
+      if (dateFrom && iv.scheduledDate < dateFrom) return false;
+      if (dateTo   && iv.scheduledDate > dateTo)   return false;
+      if (programIds.length && !programIds.includes(effectiveProgramOf(iv.templateId))) return false;
+      if (templateIds.length && !templateIds.includes(iv.templateId)) return false;
+      if (interviewerEmails.length && !interviewerEmails.includes(iv.interviewerEmail)) return false;
+      if (!interviewBelongsToVendor(iv)) return false;
+      if (durations.length && !durations.includes(String(iv.duration || 60))) return false;
+      return true;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interviews, feedbackDeadlineSettings, dateFrom, dateTo, programIds, templateIds, interviewerEmails, vendorIds, durations, templateProgramById, usersByEmail]);
+
   // Every count column gets its own per-duration breakdown, keyed by
   // minutes (e.g. { 60: 2, 90: 4 }) — Completed and Completed (Resumed)
   // are tracked separately since they're already separate payment buckets.
-  const COUNT_FIELDS = ["completed", "completedResumed", "partiallyCompleted", "cancelled", "noShow", "droppedOff", "declined"];
+  const COUNT_FIELDS = ["completed", "completedResumed", "partiallyCompleted", "cancelled", "noShow", "droppedOff", "declined", "overdueFeedback"];
 
   const getRow = (map, email, name) => {
     if (!map.has(email)) {
@@ -301,11 +325,22 @@ export default function InterviewerStatsPage() {
       });
     }
 
+    // Merged in from a different source set (overdueFiltered, scheduled-only)
+    // than the rest of these columns (filtered, which excludes "scheduled"
+    // entirely) — getRow still creates a fresh row for an interviewer who
+    // has an overdue interview but nothing else in range.
+    overdueFiltered.forEach(iv => {
+      const key = iv.interviewerEmail || "(unknown)";
+      const userRec = usersByEmail.get(iv.interviewerEmail);
+      const row = getRow(map, key, iv.interviewerName || userRec?.displayName || key);
+      bump(row, "overdueFeedback", iv.duration);
+    });
+
     return [...map.values()]
       .map(withDisplays)
       .sort((a, b) => a.name.localeCompare(b.name));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtered, interviews, usersByEmail, statuses, dateFrom, dateTo, programIds, templateIds, interviewerEmails, vendorIds, durations, templateProgramById]);
+  }, [filtered, overdueFiltered, interviews, usersByEmail, statuses, dateFrom, dateTo, programIds, templateIds, interviewerEmails, vendorIds, durations, templateProgramById]);
 
   const totals = useMemo(() => {
     const acc = { email: "", name: "" };
@@ -509,7 +544,7 @@ export default function InterviewerStatsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gray-100">
-                {["Interviewer", "Completed", "Completed (Resumed)", "Partially Completed", "Cancelled", "Student No-show", "Candidate Drop-Off", "Declined"].map((h, i) => (
+                {["Interviewer", "Completed", "Completed (Resumed)", "Partially Completed", "Cancelled", "Student No-show", "Candidate Drop-Off", "Declined", "Feedback Overdue"].map((h, i) => (
                   <th key={i} className={`text-xs font-semibold text-gray-400 uppercase tracking-wide px-4 py-3 ${i === 0 ? "text-left" : "text-right"}`}>
                     {h}
                   </th>
@@ -530,6 +565,7 @@ export default function InterviewerStatsPage() {
                   <td className="px-4 py-3 text-right text-orange-600 whitespace-nowrap">{r.noShowDisplay}</td>
                   <td className="px-4 py-3 text-right text-rose-600 whitespace-nowrap">{r.droppedOffDisplay}</td>
                   <td className="px-4 py-3 text-right text-red-600 whitespace-nowrap">{r.declinedDisplay}</td>
+                  <td className="px-4 py-3 text-right text-red-700 font-bold whitespace-nowrap" title="Still sitting in Scheduled past its own feedback deadline">{r.overdueFeedbackDisplay}</td>
                 </tr>
               ))}
             </tbody>
@@ -543,6 +579,7 @@ export default function InterviewerStatsPage() {
                 <td className="px-4 py-3 text-right font-bold text-orange-600 whitespace-nowrap">{totals.noShowDisplay}</td>
                 <td className="px-4 py-3 text-right font-bold text-rose-600 whitespace-nowrap">{totals.droppedOffDisplay}</td>
                 <td className="px-4 py-3 text-right font-bold text-red-600 whitespace-nowrap">{totals.declinedDisplay}</td>
+                <td className="px-4 py-3 text-right font-bold text-red-700 whitespace-nowrap">{totals.overdueFeedbackDisplay}</td>
               </tr>
             </tfoot>
           </table>

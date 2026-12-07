@@ -14,6 +14,8 @@ import { getSkills } from "../../api/skills";
 import { getPrograms } from "../../api/programs";
 import { getTemplates } from "../../api/templates";
 import { getPayRates } from "../../api/payRates";
+import { getFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
+import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
 import { createInvoice, getInvoicesForVendor, confirmInvoice } from "../../api/invoices";
 import { computeInvoice } from "../../utils/invoiceCalc";
 import { openInvoicePrintWindow } from "../../utils/invoiceDocument";
@@ -274,6 +276,7 @@ export default function VendorDashboardPage() {
   const [invoicePeriodFrom, setInvoicePeriodFrom] = useState(invoiceDefaultRange.from);
   const [invoicePeriodTo,   setInvoicePeriodTo]   = useState(invoiceDefaultRange.to);
   const [payRates,       setPayRates]       = useState([]);
+  const [feedbackDeadlineSettings, setFeedbackDeadlineSettings] = useState(null);
   const [pastInvoices,   setPastInvoices]   = useState([]);
   const [invoicePreview, setInvoicePreview] = useState(null);
   const [savingInvoice,  setSavingInvoice]  = useState(false);
@@ -314,13 +317,14 @@ export default function VendorDashboardPage() {
     // roster first (small collection, cheap), then
     // getInterviewsForInterviewers fetches their interviews by interviewerId
     // instead of by vendorId. See both functions' own comments.
-    const [v, ivrs, sk, progs, tmpls, rates] = await Promise.all([
+    const [v, ivrs, sk, progs, tmpls, rates, fbDeadline] = await Promise.all([
       isNoVendor ? Promise.resolve({ id: NO_VENDOR_ID, name: "No Vendor" }) : getVendor(vendorId),
       isNoVendor ? getInterviewersWithoutVendor() : getVendorInterviewers(vendorId),
       getSkills().catch(() => []),
       getPrograms().catch(() => []),
       getTemplates().catch(() => []),
       getPayRates().catch(() => []),
+      getFeedbackDeadlineSettings().catch(() => null),
     ]);
     const ivs = isNoVendor ? await getInterviewsForInterviewers(ivrs.map(i => i.id)) : await getInterviewsForVendor(vendorId);
     // "No Vendor" is never invoiced (there's no real company to bill) —
@@ -329,6 +333,7 @@ export default function VendorDashboardPage() {
       getInvoicesForVendor(vendorId).then(setPastInvoices).catch(() => {});
     }
     setPayRates(rates);
+    setFeedbackDeadlineSettings(fbDeadline);
     setVendor(v);
     setInterviewers(ivrs);
     setInterviews(ivs);
@@ -388,7 +393,7 @@ export default function VendorDashboardPage() {
     // Only the flat (no interviewerId) rates apply to the ONE lump invoice
     // an "invoiced" vendor gets — an "individual" vendor never reaches this
     // (no Calculate button shown), its panelists price their own.
-    setInvoicePreview(computeInvoice(invoiceInterviews, thisVendorRates.filter(r => !r.interviewerId)));
+    setInvoicePreview(computeInvoice(invoiceInterviews, thisVendorRates.filter(r => !r.interviewerId), feedbackDeadlineSettings));
   };
   const handleSaveInvoice = async () => {
     if (!invoicePreview) return;
@@ -482,7 +487,7 @@ export default function VendorDashboardPage() {
   // session(s) back to whichever interviewer originally ran them if the
   // interview has since been reassigned to someone else — a rare edge
   // case, left for a future pass if it turns out to matter here too.
-  const COUNT_FIELDS = ["completed", "completedResumed", "partiallyCompleted", "cancelled", "noShow", "droppedOff", "declined"];
+  const COUNT_FIELDS = ["completed", "completedResumed", "partiallyCompleted", "cancelled", "noShow", "droppedOff", "declined", "overdueFeedback"];
   // "60m: 2, 90m: 4" always shows which duration(s) the count is made up of
   // — previously collapsed to a bare number ("1") whenever a panelist's
   // count for this column only spanned one duration, which left it
@@ -543,6 +548,7 @@ export default function VendorDashboardPage() {
     else if (iv.status === "no_show") bump("noShow", iv.duration);
     else if (iv.status === "dropped_off") bump("droppedOff", iv.duration);
     else if (iv.status === "declined") bump("declined", iv.duration);
+    else if (iv.status === "scheduled" && isFeedbackOverdue(iv, feedbackDeadlineSettings)) bump("overdueFeedback", iv.duration);
   });
   const detailedStats = [...statsRowsMap.values()]
     .filter(row => !statsSearch.trim() || (row.name || row.email || "").toLowerCase().includes(statsSearch.trim().toLowerCase()))
@@ -809,7 +815,7 @@ export default function VendorDashboardPage() {
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="border-b border-gray-100">
-                              {["Panelist", "Completed", "Completed (Resumed)", "Partially Completed", "Cancelled", "Student No-show", "Candidate Drop-Off", "Declined"].map((h, i) => (
+                              {["Panelist", "Completed", "Completed (Resumed)", "Partially Completed", "Cancelled", "Student No-show", "Candidate Drop-Off", "Declined", "Feedback Overdue"].map((h, i) => (
                                 <th key={h} className={`text-xs font-semibold text-gray-400 uppercase tracking-wide px-4 py-3 whitespace-nowrap ${i === 0 ? "text-left" : "text-right"}`}>
                                   {h}
                                 </th>
@@ -827,6 +833,7 @@ export default function VendorDashboardPage() {
                                 <td className="px-4 py-3 text-right text-orange-600 whitespace-nowrap">{r.noShowDisplay}</td>
                                 <td className="px-4 py-3 text-right text-rose-600 whitespace-nowrap">{r.droppedOffDisplay}</td>
                                 <td className="px-4 py-3 text-right text-red-600 whitespace-nowrap">{r.declinedDisplay}</td>
+                                <td className="px-4 py-3 text-right text-red-700 font-bold whitespace-nowrap" title="Still sitting in Scheduled past its own feedback deadline">{r.overdueFeedbackDisplay}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -840,6 +847,7 @@ export default function VendorDashboardPage() {
                               <td className="px-4 py-3 text-right font-bold text-orange-600 whitespace-nowrap">{detailedTotals.noShowDisplay}</td>
                               <td className="px-4 py-3 text-right font-bold text-rose-600 whitespace-nowrap">{detailedTotals.droppedOffDisplay}</td>
                               <td className="px-4 py-3 text-right font-bold text-red-600 whitespace-nowrap">{detailedTotals.declinedDisplay}</td>
+                              <td className="px-4 py-3 text-right font-bold text-red-700 whitespace-nowrap">{detailedTotals.overdueFeedbackDisplay}</td>
                             </tr>
                           </tfoot>
                         </table>

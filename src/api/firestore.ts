@@ -16,6 +16,7 @@ export * from "./blockedDates";
 export * from "./nudgeSettings";
 export * from "./selfBookSettings";
 export * from "./interviewerBreakSettings";
+export * from "./feedbackDeadlineSettings";
 export * from "./preInterviewResources";
 export * from "./interviewIntegrity";
 export * from "./inboundRequests";

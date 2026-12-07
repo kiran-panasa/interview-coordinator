@@ -1,10 +1,11 @@
 import { useRef, useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Tag, Layers, ListChecks, Plus, Pencil, Trash2, X, FolderKanban, BellRing, Building2, Users, CalendarClock, Coffee } from "lucide-react";
+import { Tag, Layers, ListChecks, Plus, Pencil, Trash2, X, FolderKanban, BellRing, Building2, Users, CalendarClock, Coffee, AlarmClockOff } from "lucide-react";
 import {
   subscribeToNudgeReminderSettings, updateNudgeReminderSettings,
   subscribeToSelfBookCutoffSettings, updateSelfBookCutoffSettings,
   subscribeToInterviewerBreakSettings, updateInterviewerBreakSettings,
+  subscribeToFeedbackDeadlineSettings, updateFeedbackDeadlineSettings,
   updateProgram,
 } from "../../api/firestore";
 import { useTemplates } from "../../hooks/queries";
@@ -121,6 +122,33 @@ export default function GeneralTab({
       setTimeout(() => setBreakSaved(false), 2000);
     } finally {
       setBreakSaving(false);
+    }
+  };
+
+  const [fbDeadlineSettings, setFbDeadlineSettingsState] = useState(null);
+  const [fbDeadlineForm,     setFbDeadlineForm]          = useState(null);
+  const [fbDeadlineSaving,   setFbDeadlineSaving]        = useState(false);
+  const [fbDeadlineSaved,    setFbDeadlineSaved]         = useState(false);
+
+  useEffect(() => subscribeToFeedbackDeadlineSettings(s => {
+    setFbDeadlineSettingsState(s);
+    setFbDeadlineForm(f => f || s);
+  }), []);
+
+  const fbDeadlineDirty = fbDeadlineForm && fbDeadlineSettings && (
+    fbDeadlineForm.graceDays !== fbDeadlineSettings.graceDays
+    || fbDeadlineForm.graceTime !== fbDeadlineSettings.graceTime
+    || fbDeadlineForm.latePenaltyPercent !== fbDeadlineSettings.latePenaltyPercent
+  );
+
+  const handleSaveFbDeadlineSettings = async () => {
+    setFbDeadlineSaving(true);
+    try {
+      await updateFeedbackDeadlineSettings(fbDeadlineForm, currentUser.uid);
+      setFbDeadlineSaved(true);
+      setTimeout(() => setFbDeadlineSaved(false), 2000);
+    } finally {
+      setFbDeadlineSaving(false);
     }
   };
 
@@ -243,6 +271,53 @@ export default function GeneralTab({
               {breakSaving ? "Saving…" : "Save"}
             </Button>
             {breakSaved && <span className="text-xs font-semibold text-emerald-600">Saved.</span>}
+          </div>
+        </div>
+      </motion.div>
+
+      {/* Feedback Deadline */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
+        className="mb-8"
+      >
+        <SectionTitle icon={AlarmClockOff} label="Feedback Deadline" />
+        <div className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft p-5">
+          <p className="text-xs text-gray-400 mb-4">
+            How long a panelist has to submit feedback after their interview, relative to the interview's OWN date —
+            0 days means "the same day." An interview still sitting in "Scheduled" past this deadline is flagged as
+            overdue (Interviews page, Interviewer Statistics, Vendor Dashboard). If feedback IS submitted but after
+            this deadline, that one interview is paid out at the reduced percentage below instead of the full rate —
+            applied automatically the next time an invoice covering it is generated.
+          </p>
+          {!fbDeadlineForm ? (
+            <p className="text-xs text-gray-400">Loading…</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Days after the interview</label>
+                <input type="number" min={0} max={30} value={fbDeadlineForm.graceDays}
+                  onChange={e => setFbDeadlineForm(f => ({ ...f, graceDays: Math.max(0, Math.round(Number(e.target.value)) || 0) }))}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Due by (IST)</label>
+                <input type="time" value={fbDeadlineForm.graceTime}
+                  onChange={e => setFbDeadlineForm(f => ({ ...f, graceTime: e.target.value }))}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Late pay deduction (%)</label>
+                <input type="number" min={0} max={100} value={fbDeadlineForm.latePenaltyPercent}
+                  onChange={e => setFbDeadlineForm(f => ({ ...f, latePenaltyPercent: Math.min(100, Math.max(0, Math.round(Number(e.target.value)) || 0)) }))}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+            </div>
+          )}
+          <div className="flex items-center gap-3 mt-4">
+            <Button variant="primary" size="sm" onClick={handleSaveFbDeadlineSettings} disabled={!fbDeadlineDirty || fbDeadlineSaving}>
+              {fbDeadlineSaving ? "Saving…" : "Save"}
+            </Button>
+            {fbDeadlineSaved && <span className="text-xs font-semibold text-emerald-600">Saved.</span>}
           </div>
         </div>
       </motion.div>

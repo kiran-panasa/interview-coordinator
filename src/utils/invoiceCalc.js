@@ -1,5 +1,6 @@
 import { PAYABLE_OUTCOMES } from "../types";
 import { activeRateAsOf } from "./payRateHistory";
+import { isFeedbackLate } from "./feedbackDeadline";
 
 // Shared by every invoice surface (a vendor's own "Invoice" tab and an
 // individual interviewer's own invoice page) — tallies a set of already-
@@ -20,8 +21,12 @@ import { activeRateAsOf } from "./payRateHistory";
 // something that actually happened) — which ones are actually priced above
 // ₹0 is entirely up to which rates the admin configured; everything else
 // (scheduled, pending_acceptance — hasn't happened yet) is skipped
-// entirely, same as it would be if it had no rate.
-export function computeInvoice(interviews, payRates) {
+// entirely, same as it would be if it had no rate. feedbackDeadlineSettings
+// is optional (omitting it, or passing null, just means every interview
+// prices at its full rate, no late-feedback deduction applied) — see
+// isFeedbackLate (src/utils/feedbackDeadline.js) for exactly which
+// outcomes/timing qualify.
+export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
   const todayIso = new Date().toISOString().slice(0, 10);
   const lineItemsByKey = new Map();
   const byInterviewer = new Map();
@@ -31,12 +36,15 @@ export function computeInvoice(interviews, payRates) {
     const duration = iv.duration || 0;
     const asOf = iv.scheduledDate || todayIso;
     const rate = activeRateAsOf(payRates, duration, iv.status, iv.interviewerId, iv.programId, asOf);
-    const amount = rate ? rate.amount : 0;
-    // Keyed by the SPECIFIC rate revision used, not just duration+outcome —
-    // a rate revised partway through the invoice period naturally produces
-    // two line items (old rate's count/subtotal, new rate's own), instead
-    // of silently averaging or misreporting a single blended rate.
-    const key = `${duration}|${iv.status}|${rate ? rate.id : "none"}`;
+    const late = isFeedbackLate(iv, feedbackDeadlineSettings);
+    const multiplier = late ? Math.max(0, 1 - (feedbackDeadlineSettings.latePenaltyPercent || 0) / 100) : 1;
+    const amount = rate ? Math.round(rate.amount * multiplier) : 0;
+    // Keyed by the SPECIFIC rate revision used AND whether the late penalty
+    // applied, not just duration+outcome — an on-time and a late Completed
+    // naturally become two separate line items (their own count/subtotal
+    // each) instead of silently averaging into one blended rate, same
+    // reasoning as splitting on a revised rate already does.
+    const key = `${duration}|${iv.status}|${rate ? rate.id : "none"}|${late ? "late" : "ontime"}`;
 
     if (!lineItemsByKey.has(key)) {
       lineItemsByKey.set(key, {
@@ -48,6 +56,7 @@ export function computeInvoice(interviews, payRates) {
         // No matching rate card entry — still listed (so an admin notices
         // the gap) rather than silently priced at 0 with no explanation.
         hasRate: !!rate,
+        late,
       });
     }
     const line = lineItemsByKey.get(key);
