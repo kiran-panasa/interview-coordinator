@@ -29,10 +29,36 @@ export function resolveCurrentPayRates(payRates, asOfDate) {
   return [...byKey.values()];
 }
 
-// Every revision ever entered for one cell, newest first — drives the
-// small history list shown next to a priced cell.
-export function historyFor(payRates, rateKey) {
-  return payRates.filter(r => r.rateKey === rateKey).sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
+function sameIdSet(a, b) {
+  return a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
+}
+
+// Reconstructs one whole ROW's (one duration, one program group) pricing
+// history as a sequence of periods — one entry per distinct date any of
+// its outcome columns was ever revised, each showing what EVERY column's
+// value was as of that period's start. Lets the Pay Rate Card show "this
+// is what the whole row looked like from X to Y, then from Y onward it
+// became this" as one table, instead of an admin opening each cell's own
+// history separately and mentally reassembling what the row looked like
+// at any given time. A brand-new row with nothing ever revised yet
+// returns exactly one period (today onward, "ongoing") — the point of
+// filling this in today, not something that only appears later.
+export function buildRowHistory(payRates, duration, groupIds, outcomes, interviewerId) {
+  const matchesRow = (r) => r.duration === duration
+    && (interviewerId === undefined || (r.interviewerId || null) === (interviewerId || null))
+    && (groupIds == null ? !(r.programIds && r.programIds.length) : sameIdSet(r.programIds || [], groupIds));
+  const relevant = payRates.filter(r => matchesRow(r) && outcomes.includes(r.outcome));
+  const boundaries = [...new Set(relevant.map(r => r.effectiveFrom))].sort();
+  const periods = boundaries.map((from, i) => {
+    const to = boundaries[i + 1] || null; // null = ongoing (the current/last period)
+    const valuesByOutcome = {};
+    outcomes.forEach(o => {
+      const candidates = relevant.filter(r => r.outcome === o && r.effectiveFrom <= from);
+      valuesByOutcome[o] = candidates.reduce((best, r) => (!best || r.effectiveFrom > best.effectiveFrom) ? r : best, null);
+    });
+    return { from, to, valuesByOutcome };
+  });
+  return periods.reverse(); // newest/ongoing first
 }
 
 // The revision that was actually in force on one specific interview's own

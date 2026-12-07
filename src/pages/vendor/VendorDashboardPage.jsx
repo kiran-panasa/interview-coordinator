@@ -26,8 +26,8 @@ import DatePicker from "../../components/DatePicker";
 import SkillsSelect from "../../components/SkillsSelect";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { PAYABLE_OUTCOMES } from "../../types";
-import { rateKeyFor, resolveCurrentPayRates, historyFor } from "../../utils/payRateHistory";
-import { RateHistoryList } from "../../features/settings/PayRatesTab";
+import { resolveCurrentPayRates } from "../../utils/payRateHistory";
+import { RowHistoryButton } from "../../features/settings/PayRatesTab";
 
 const NAV = [
   { id: "panelists",   label: "Panelists",       icon: Users },
@@ -120,6 +120,7 @@ function ReadOnlyRateGrid({ vendorId, rates, panelists }) {
                 {STATUS_LABELS[o] || o}
               </th>
             ))}
+            <th className="text-center font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap">History</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-50">
@@ -146,18 +147,17 @@ function ReadOnlyRateGrid({ vendorId, rates, panelists }) {
                 <td className="px-3 py-1.5 font-semibold text-gray-700 whitespace-nowrap">{d} min</td>
                 {outcomes.map(o => {
                   const r = rateFor(d, o, ivrId, groupIds);
-                  const key = rateKeyFor(vendorId, ivrId, d, o, groupIds);
                   return (
                     <td key={o} className="px-3 py-1.5 text-right font-bold text-gray-800 whitespace-nowrap">
-                      {r ? (
-                        <span className="inline-flex items-center">
-                          {`₹${r.amount.toLocaleString("en-IN")}${r.percentOfCompleted != null ? ` (${r.percentOfCompleted}%)` : ""}`}
-                          <RateHistoryList history={historyFor(rates, key)} />
-                        </span>
-                      ) : <span className="text-gray-300 font-normal">—</span>}
+                      {r ? `₹${r.amount.toLocaleString("en-IN")}${r.percentOfCompleted != null ? ` (${r.percentOfCompleted}%)` : ""}` : <span className="text-gray-300 font-normal">—</span>}
                     </td>
                   );
                 })}
+                <td className="px-3 py-1.5 text-center">
+                  <RowHistoryButton payRates={rates} duration={d}
+                    groupLabel={group ? group.map(p => p.name).join(", ") : null}
+                    groupIds={groupIds} outcomes={outcomes} interviewerId={ivrId ?? null} />
+                </td>
               </tr>
             );
           })}

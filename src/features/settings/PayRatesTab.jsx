@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { IndianRupee, Plus, Building2, ChevronDown, X, History } from "lucide-react";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { PAY_RATE_OUTCOMES } from "../../types";
-import { rateKeyFor, resolveCurrentPayRates, buildRowHistory } from "../../utils/payRateHistory";
+import { resolveCurrentPayRates, buildRowHistory } from "../../utils/payRateHistory";
 
 
 // The two most common durations shown by default — never a hard limit,
@@ -11,36 +11,63 @@ import { rateKeyFor, resolveCurrentPayRates, buildRowHistory } from "../../utils
 // types (there's nothing special about 60/90, just what's typical here).
 const DEFAULT_DURATIONS = [60, 90];
 
-// Every past revision of one cell, newest first — a rate is never edited
-// in place (see the PayRate type's own comment), so changing an amount
-// always adds to this list instead of erasing what it used to be. Only
-// rendered once there's more than just the current value to show.
-export function RateHistoryList({ history }) {
+// One row's (one duration, one program group) FULL pricing history as a
+// single table — every visible outcome column together, one line per
+// period it's ever been priced for, newest/ongoing first. A brand-new row
+// with nothing ever revised shows exactly one line ("today — ongoing");
+// this only grows once an amount actually changes, never shows a "revised"
+// entry that didn't happen.
+export function RowHistoryButton({ payRates, duration, groupLabel, groupIds, outcomes, interviewerId }) {
   const [open, setOpen] = useState(false);
-  if (history.length <= 1) return null;
+  const [anchorRef, style] = usePopoverPlacement(open);
+  const periods = buildRowHistory(payRates, duration, groupIds, outcomes, interviewerId);
+  if (!periods.length) return null;
   return (
-    <span className="relative inline-block ml-1">
-      <button onClick={() => setOpen(o => !o)} title="Revision history"
-        className="text-gray-300 hover:text-brand-600 transition-colors align-middle">
-        <History className="w-3 h-3" />
+    <>
+      <button ref={anchorRef} onClick={() => setOpen(o => !o)} title="Full pricing history for this row"
+        className="text-gray-300 hover:text-brand-600 transition-colors">
+        <History className="w-3.5 h-3.5" />
       </button>
-      {open && (
+      {open && style && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute z-20 bottom-full mb-1 right-0 bg-white border border-gray-200 rounded-lg shadow-popover py-1.5 px-2.5 min-w-[170px] text-left">
-            <p className="text-[9px] font-bold text-gray-400 uppercase tracking-wide mb-1">History</p>
-            {history.map((h, i) => (
-              <p key={h.id} className="text-[10px] text-gray-600 whitespace-nowrap py-0.5">
-                <span className="font-semibold text-gray-800">
-                  ₹{h.amount.toLocaleString("en-IN")}{h.percentOfCompleted != null ? ` (${h.percentOfCompleted}%)` : ""}
-                </span>
-                {" "}{i === 0 ? "from" : "until"} {h.effectiveFrom}
-              </p>
-            ))}
+          <div style={style} className="bg-white border border-gray-200 rounded-lg shadow-popover py-2.5 px-3 text-left">
+            <p className="text-[10px] font-bold text-gray-800 mb-1.5 whitespace-nowrap">
+              {groupLabel ? `${groupLabel} · ` : ""}{duration} min
+            </p>
+            <table className="text-[11px]">
+              <thead>
+                <tr>
+                  {outcomes.map(o => (
+                    <th key={o} className="text-right font-semibold text-gray-400 uppercase tracking-wide px-2 py-1 whitespace-nowrap">
+                      {STATUS_LABELS[o] || o}
+                    </th>
+                  ))}
+                  <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-2 py-1 whitespace-nowrap">Effective</th>
+                </tr>
+              </thead>
+              <tbody>
+                {periods.map((p, i) => (
+                  <tr key={p.from} className={i > 0 ? "border-t border-gray-50" : ""}>
+                    {outcomes.map(o => {
+                      const r = p.valuesByOutcome[o];
+                      return (
+                        <td key={o} className="text-right px-2 py-1 whitespace-nowrap font-semibold text-gray-700">
+                          {r ? `₹${r.amount.toLocaleString("en-IN")}${r.percentOfCompleted != null ? ` (${r.percentOfCompleted}%)` : ""}` : "—"}
+                        </td>
+                      );
+                    })}
+                    <td className="text-left px-2 py-1 whitespace-nowrap text-gray-500">
+                      {p.to ? `${p.from} – ${p.to}` : `${p.from} – ongoing`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </>
       )}
-    </span>
+    </>
   );
 }
 
@@ -52,10 +79,10 @@ export function RateHistoryList({ history }) {
 // alongside the percentage for display/re-entry; it does not silently
 // recompute later if Completed changes. A rate is never edited in place —
 // submitting a new value here always adds a new revision effective today
-// (see RateHistoryList above), never overwrites the old one. Clearing back
-// to blank instead deletes the underlying rate's ENTIRE history, since that
-// means "there was never a rate here."
-function RateCell({ rate, history, completedAmount, isCompletedColumn, onChange }) {
+// (see RowHistoryButton — one per ROW, not per cell), never overwrites the
+// old one. Clearing back to blank instead deletes the underlying rate's
+// ENTIRE history, since that means "there was never a rate here."
+function RateCell({ rate, completedAmount, isCompletedColumn, onChange }) {
   const [editing, setEditing] = useState(false);
   const draftFromRate = () => rate ? (rate.percentOfCompleted != null ? `${rate.percentOfCompleted}%` : String(rate.amount)) : "";
   const [draft, setDraft] = useState(draftFromRate);
@@ -97,13 +124,10 @@ function RateCell({ rate, history, completedAmount, isCompletedColumn, onChange 
     );
   }
   return (
-    <span className="inline-flex items-center">
-      <button onClick={() => { setDraft(draftFromRate()); setEditing(true); }}
-        className={`text-xs font-bold px-2 py-1 rounded-lg hover:bg-brand-50 transition-colors whitespace-nowrap ${rate ? "text-gray-800" : "text-gray-300"}`}>
-        {rate ? (rate.percentOfCompleted != null ? `₹${rate.amount.toLocaleString("en-IN")} (${rate.percentOfCompleted}%)` : `₹${rate.amount.toLocaleString("en-IN")}`) : "—"}
-      </button>
-      {rate && <RateHistoryList history={history} />}
-    </span>
+    <button onClick={() => { setDraft(draftFromRate()); setEditing(true); }}
+      className={`text-xs font-bold px-2 py-1 rounded-lg hover:bg-brand-50 transition-colors whitespace-nowrap ${rate ? "text-gray-800" : "text-gray-300"}`}>
+      {rate ? (rate.percentOfCompleted != null ? `₹${rate.amount.toLocaleString("en-IN")} (${rate.percentOfCompleted}%)` : `₹${rate.amount.toLocaleString("en-IN")}`) : "—"}
+    </button>
   );
 }
 
@@ -352,6 +376,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
                 </span>
               </th>
             ))}
+            <th className="text-center font-semibold text-gray-400 uppercase tracking-wide px-3 py-2 whitespace-nowrap align-bottom">History</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-50">
@@ -397,12 +422,10 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
                 </td>
                 {outcomes.map(o => {
                   const rate = rateFor(duration, o, groupIds);
-                  const key = rateKeyFor(vendorId, interviewerId, duration, o, groupIds);
                   return (
                     <td key={o} className="px-3 py-1.5 text-right">
                       <RateCell
                         rate={rate}
-                        history={rate ? historyFor(rates, key) : []}
                         isCompletedColumn={o === "completed"}
                         completedAmount={o === "completed" ? null : (completedRate?.amount ?? null)}
                         onChange={(amt, pct) => onUpsertCell(duration, o, rate, amt, pct, group)}
@@ -410,6 +433,11 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
                     </td>
                   );
                 })}
+                <td className="px-3 py-1.5 text-center">
+                  <RowHistoryButton payRates={rates} duration={duration}
+                    groupLabel={group ? group.map(p => p.name).join(", ") : null}
+                    groupIds={groupIds} outcomes={outcomes} interviewerId={interviewerId} />
+                </td>
               </tr>
             );
           })}
