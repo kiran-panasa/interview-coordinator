@@ -487,7 +487,7 @@ export default function VendorDashboardPage() {
   // session(s) back to whichever interviewer originally ran them if the
   // interview has since been reassigned to someone else — a rare edge
   // case, left for a future pass if it turns out to matter here too.
-  const COUNT_FIELDS = ["completed", "completedResumed", "partiallyCompleted", "cancelled", "noShow", "droppedOff", "declined", "overdueFeedback"];
+  const COUNT_FIELDS = ["completed", "completedResumed", "partiallyCompleted", "cancelled", "noShow", "droppedOff", "declined", "noFeedbackSubmitted", "overdueFeedback"];
   // "60m: 2, 90m: 4" always shows which duration(s) the count is made up of
   // — previously collapsed to a bare number ("1") whenever a panelist's
   // count for this column only spanned one duration, which left it
@@ -548,6 +548,7 @@ export default function VendorDashboardPage() {
     else if (iv.status === "no_show") bump("noShow", iv.duration);
     else if (iv.status === "dropped_off") bump("droppedOff", iv.duration);
     else if (iv.status === "declined") bump("declined", iv.duration);
+    else if (iv.status === "no_feedback_submitted") bump("noFeedbackSubmitted", iv.duration);
     else if (iv.status === "scheduled" && isFeedbackOverdue(iv, feedbackDeadlineSettings)) bump("overdueFeedback", iv.duration);
   });
   const detailedStats = [...statsRowsMap.values()]
@@ -815,7 +816,7 @@ export default function VendorDashboardPage() {
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="border-b border-gray-100">
-                              {["Panelist", "Completed", "Completed (Resumed)", "Partially Completed", "Cancelled", "Student No-show", "Candidate Drop-Off", "Declined", "Feedback Overdue"].map((h, i) => (
+                              {["Panelist", "Completed", "Completed (Resumed)", "Partially Completed", "Cancelled", "Student No-show", "Candidate Drop-Off", "Declined", "Feedback Never Submitted", "Feedback Overdue"].map((h, i) => (
                                 <th key={h} className={`text-xs font-semibold text-gray-400 uppercase tracking-wide px-4 py-3 whitespace-nowrap ${i === 0 ? "text-left" : "text-right"}`}>
                                   {h}
                                 </th>
@@ -833,6 +834,7 @@ export default function VendorDashboardPage() {
                                 <td className="px-4 py-3 text-right text-orange-600 whitespace-nowrap">{r.noShowDisplay}</td>
                                 <td className="px-4 py-3 text-right text-rose-600 whitespace-nowrap">{r.droppedOffDisplay}</td>
                                 <td className="px-4 py-3 text-right text-red-600 whitespace-nowrap">{r.declinedDisplay}</td>
+                                <td className="px-4 py-3 text-right text-red-700 whitespace-nowrap" title="Auto-closed — feedback was never submitted at all">{r.noFeedbackSubmittedDisplay}</td>
                                 <td className="px-4 py-3 text-right text-red-700 font-bold whitespace-nowrap" title="Still sitting in Scheduled past its own feedback deadline">{r.overdueFeedbackDisplay}</td>
                               </tr>
                             ))}
@@ -847,6 +849,7 @@ export default function VendorDashboardPage() {
                               <td className="px-4 py-3 text-right font-bold text-orange-600 whitespace-nowrap">{detailedTotals.noShowDisplay}</td>
                               <td className="px-4 py-3 text-right font-bold text-rose-600 whitespace-nowrap">{detailedTotals.droppedOffDisplay}</td>
                               <td className="px-4 py-3 text-right font-bold text-red-600 whitespace-nowrap">{detailedTotals.declinedDisplay}</td>
+                              <td className="px-4 py-3 text-right font-bold text-red-700 whitespace-nowrap">{detailedTotals.noFeedbackSubmittedDisplay}</td>
                               <td className="px-4 py-3 text-right font-bold text-red-700 whitespace-nowrap">{detailedTotals.overdueFeedbackDisplay}</td>
                             </tr>
                           </tfoot>

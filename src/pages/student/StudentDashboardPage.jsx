@@ -106,6 +106,12 @@ const STATUS_LABEL = {
   declined:             "Being Rescheduled",
   no_show:              "Missed",
   dropped_off:          "Ended Early",
+  // From the candidate's own perspective their interview happened and
+  // nothing further is actionable — whether feedback was ever filed on the
+  // admin/panelist side is an internal bookkeeping distinction with zero
+  // meaning to them, so it's deliberately shown identically to "Completed"
+  // rather than surfacing an alarming-sounding internal status.
+  no_feedback_submitted: "Completed",
 };
 const STATUS_STYLE = {
   pending_acceptance: "bg-amber-50 text-amber-700 border-amber-200",
@@ -117,6 +123,7 @@ const STATUS_STYLE = {
   declined:             "bg-violet-50 text-violet-700 border-violet-200",
   no_show:              "bg-orange-50 text-orange-600 border-orange-200",
   dropped_off:          "bg-rose-50 text-rose-600 border-rose-200",
+  no_feedback_submitted: "bg-emerald-50 text-emerald-700 border-emerald-200",
 };
 // My Interviews is split into one section per status (instead of a single
 // "Past" catch-all) so every outcome is its own clearly labeled, trackable
@@ -129,7 +136,11 @@ const STATUS_STYLE = {
 // long enough to need its own tab.
 const INTERVIEW_SECTIONS = [
   { key: "scheduled",      label: "Scheduled",            match: i => i.status === "scheduled" },
-  { key: "completed",      label: "Completed",           match: i => i.status === "completed" },
+  // no_feedback_submitted folds into Completed here — see the STATUS_LABEL
+  // map's own comment on why; without this an interview the nightly sweep
+  // auto-closes would otherwise silently vanish from every section below
+  // (an unmatched status is filtered out of "My Interviews" entirely).
+  { key: "completed",      label: "Completed",           match: i => i.status === "completed" || i.status === "no_feedback_submitted" },
   { key: "partially_completed", label: "Partially Completed", match: i => i.status === "partially_completed" },
   { key: "no_show",        label: "Missed",               match: i => i.status === "no_show" },
   { key: "dropped_off",    label: "Ended Early",          match: i => i.status === "dropped_off" },

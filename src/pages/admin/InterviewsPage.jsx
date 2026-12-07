@@ -62,17 +62,20 @@ const APPS_SCRIPT_SECRET = import.meta.env.VITE_APPS_SCRIPT_SECRET;
 function todayIso() { return new Date().toISOString().slice(0, 10); }
 function yesterdayIso() { const d = new Date(); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); }
 
-const STATUSES  = ["All", "pending_acceptance", "scheduled", "completed", "partially_completed", "cancelled", "declined", "no_show", "dropped_off"];
+const STATUSES  = ["All", "pending_acceptance", "scheduled", "completed", "partially_completed", "cancelled", "declined", "no_show", "dropped_off", "no_feedback_submitted"];
 // A partially completed interview is "done" for the same purposes a fully
 // completed one is (viewing/downloading feedback, recording/transcript/AI
 // report actions, archiving) — it just carries a mandatory reason alongside.
 // dropped_off is deliberately NOT included — like no_show, there's no
-// feedback/recording evidence worth surfacing for it.
+// feedback/recording evidence worth surfacing for it. no_feedback_submitted
+// is the same: the interview happened, but nothing about it was ever
+// recorded, so there's nothing "done" to show.
 const isDoneStatus = (status) => status === "completed" || status === "partially_completed";
 const STATUS_LABEL = {
   pending_acceptance: "Pending Acceptance", scheduled: "Scheduled",
   completed: "Completed", partially_completed: "Partially Completed",
   cancelled: "Cancelled", no_show: "No Show", dropped_off: "Candidate Drop-Off",
+  no_feedback_submitted: "Feedback Never Submitted",
 };
 
 const EMPTY_FORM = {
@@ -2774,14 +2777,14 @@ export default function InterviewsPage() {
                       // Not offered while still awaiting the interviewer's
                       // Accept — accepting is what creates the invite now.
                       show: iv.status !== "cancelled" && !isDoneStatus(iv.status) && iv.status !== "no_show"
-                        && iv.status !== "dropped_off"
+                        && iv.status !== "dropped_off" && iv.status !== "no_feedback_submitted"
                         && iv.status !== "pending_acceptance" && iv.status !== "declined",
                     },
                     {
                       label: "Refresh Meet Link",
                       onClick: () => handleRefreshMeetLink(iv),
                       show: iv.status !== "cancelled" && !isDoneStatus(iv.status) && iv.status !== "no_show"
-                        && iv.status !== "dropped_off"
+                        && iv.status !== "dropped_off" && iv.status !== "no_feedback_submitted"
                         && iv.status !== "pending_acceptance" && iv.status !== "declined"
                         && !!iv.eventId && !iv.meetLink,
                       highlight: true,
@@ -2801,6 +2804,7 @@ export default function InterviewsPage() {
                       label: iv.meetLink ? "Edit Meet Link" : "Add Meet Link Manually",
                       onClick: () => handleManualMeetLink(iv),
                       show: iv.status !== "cancelled" && iv.status !== "no_show" && iv.status !== "dropped_off"
+                        && iv.status !== "no_feedback_submitted"
                         && iv.status !== "pending_acceptance" && iv.status !== "declined",
                     },
                     {
@@ -2812,7 +2816,8 @@ export default function InterviewsPage() {
                     {
                       label: "Correct Status (Audit)",
                       onClick: () => openCorrectStatus(iv),
-                      show: isDoneStatus(iv.status) || iv.status === "pending_acceptance" || iv.status === "dropped_off",
+                      show: isDoneStatus(iv.status) || iv.status === "pending_acceptance" || iv.status === "dropped_off"
+                        || iv.status === "no_feedback_submitted",
                     },
                     {
                       label: "Mark No-show",
@@ -2862,7 +2867,13 @@ export default function InterviewsPage() {
                     {
                       label: iv.feedback?.overallRecommendation ? "Edit Feedback" : "Add Feedback",
                       onClick: () => openFeedbackEdit(iv),
-                      show: iv.status !== "cancelled" && iv.status !== "no_show" && iv.status !== "dropped_off",
+                      // Not offered once auto-closed to no_feedback_submitted —
+                      // that's a deliberate terminal stop; feedback genuinely
+                      // arriving late should go through "Correct Status
+                      // (Audit)" to reopen it first, not silently slip in a
+                      // side door that bypasses the audit trail.
+                      show: iv.status !== "cancelled" && iv.status !== "no_show" && iv.status !== "dropped_off"
+                        && iv.status !== "no_feedback_submitted",
                     },
                     {
                       label: recordingLoading[iv.id] ? "Opening Recording…" : "Meet Recording",
@@ -2905,7 +2916,7 @@ export default function InterviewsPage() {
                     {
                       label: "Archive",
                       onClick: () => handleArchive(iv),
-                      show: iv.archived !== true && (isDoneStatus(iv.status) || iv.status === "cancelled" || iv.status === "no_show" || iv.status === "dropped_off"),
+                      show: iv.archived !== true && (isDoneStatus(iv.status) || iv.status === "cancelled" || iv.status === "no_show" || iv.status === "dropped_off" || iv.status === "no_feedback_submitted"),
                     },
                     {
                       label: "Unarchive",
@@ -2915,7 +2926,8 @@ export default function InterviewsPage() {
                     {
                       label: "Cancel",
                       onClick: () => openCancelModal(iv),
-                      show: iv.status !== "cancelled" && !isDoneStatus(iv.status) && iv.status !== "no_show" && iv.status !== "dropped_off",
+                      show: iv.status !== "cancelled" && !isDoneStatus(iv.status) && iv.status !== "no_show" && iv.status !== "dropped_off"
+                        && iv.status !== "no_feedback_submitted",
                       danger: true,
                     },
                     { label: "Delete", onClick: () => handleDelete(iv), danger: true },
