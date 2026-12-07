@@ -4,19 +4,21 @@ import {
   BarChart3, TrendingUp, Clock, CheckCircle2,
   ArrowRight, CalendarClock, UserPlus,
 } from "lucide-react";
-import { useAllInterviews, usePendingUsers } from "../../hooks/queries";
+import { useInterviewDashboardStats, useUpcomingInterviews, usePendingUsers } from "../../hooks/queries";
 import { timeToMinutes, formatTimeLabel } from "../../utils/dates";
 import Badge from "../../components/Badge";
 import StatCard from "../../components/ui/StatCard";
 import { SkeletonStatCards, SkeletonRows } from "../../components/Skeleton";
 
-function isThisWeek(dateStr) {
-  if (!dateStr) return false;
-  const d = new Date(dateStr);
+function isoDate(d) { return d.toISOString().slice(0, 10); }
+// Sun-Sat week containing today, as "YYYY-MM-DD" bounds for a Firestore
+// range query — same week isThisWeek() used to compute client-side over
+// every interview ever scheduled.
+function thisWeekRange() {
   const now = new Date();
   const weekStart = new Date(now); weekStart.setDate(now.getDate() - now.getDay());
   const weekEnd   = new Date(weekStart); weekEnd.setDate(weekStart.getDate() + 6);
-  return d >= weekStart && d <= weekEnd;
+  return { from: isoDate(weekStart), to: isoDate(weekEnd) };
 }
 
 const fadeUp = {
@@ -25,27 +27,22 @@ const fadeUp = {
 };
 
 export default function AdminDashboard() {
-  const { data: interviews   = [], isLoading: interviewsLoading } = useAllInterviews();
-  const { data: pendingUsers = [], isLoading: usersLoading      } = usePendingUsers();
-  const loaded = !interviewsLoading && !usersLoading;
+  const today = isoDate(new Date());
+  const { from: weekStart, to: weekEnd } = thisWeekRange();
+  const { data: stats = { total: 0, thisWeek: 0, pending: 0, completed: 0 }, isLoading: statsLoading } = useInterviewDashboardStats(weekStart, weekEnd);
+  const { data: upcomingPage = [], isLoading: upcomingLoading } = useUpcomingInterviews(today);
+  const { data: pendingUsers = [], isLoading: usersLoading } = usePendingUsers();
+  const loaded = !statsLoading && !upcomingLoading && !usersLoading;
 
-  const today = new Date().toISOString().slice(0, 10);
-  // `interviews` comes back in whatever order the query returned, not
-  // chronological order — sorted here (soonest first, by date then time)
-  // before taking the first 8, so this always shows the NEXT 8 upcoming
-  // interviews rather than the first 8 of an arbitrary order.
-  const upcoming = interviews
-    .filter(i => i.scheduledDate >= today && i.status !== "cancelled" && i.status !== "declined")
+  // upcomingPage is a bounded page (next ~40 by date), not the full
+  // collection — sorted here (soonest first, by date then time) before
+  // taking the first 8, so this always shows the NEXT 8 upcoming interviews
+  // rather than the first 8 of an arbitrary order.
+  const upcoming = upcomingPage
+    .filter(i => i.status !== "cancelled" && i.status !== "declined")
     .slice()
     .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || timeToMinutes(a.scheduledTime) - timeToMinutes(b.scheduledTime))
     .slice(0, 8);
-
-  const stats = {
-    total:     interviews.length,
-    thisWeek:  interviews.filter(i => isThisWeek(i.scheduledDate)).length,
-    pending:   interviews.filter(i => i.status === "pending_acceptance").length,
-    completed: interviews.filter(i => i.status === "completed").length,
-  };
 
   return (
     <div className="p-4 sm:p-6 md:p-8">

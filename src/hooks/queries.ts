@@ -10,7 +10,8 @@ import { getCandidates, getCandidateCounts } from "../api/candidates";
 import type { CandidateCounts } from "../api/candidates";
 import { getQuestions, getQuestionCounts } from "../api/questions";
 import type { QuestionCounts } from "../api/questions";
-import { getAllInterviews } from "../api/interviews";
+import { getAllInterviews, getInterviewDashboardStats, getUpcomingInterviews } from "../api/interviews";
+import type { InterviewDashboardStats } from "../api/interviews";
 import type { Skill, Round, Vendor, Program, Template, User, Candidate, Question, Interview } from "../types";
 
 export const QK = {
@@ -78,3 +79,24 @@ export function useQuestionCounts(): UseQueryResult<QuestionCounts> {
 // seeing interviewer actions immediately (InterviewsPage, NudgePage) keep
 // using the real-time useInterviews() from hooks/subscriptions instead.
 export function useAllInterviews(): UseQueryResult<Interview[]> { return useQuery({ queryKey: QK.interviews, queryFn: getAllInterviews, staleTime: 2 * MIN }); }
+
+// Cheap aggregation-based stats + a bounded "next N" page — what the Admin
+// Dashboard actually needs, instead of useAllInterviews' full read of every
+// interview ever scheduled (see getInterviewDashboardStats/
+// getUpcomingInterviews' own comments). weekStart/weekEnd/fromDate are
+// "YYYY-MM-DD"; callers recompute them fresh each render, so the query key
+// itself is what keeps this cached per calendar day.
+export function useInterviewDashboardStats(weekStart: string, weekEnd: string): UseQueryResult<InterviewDashboardStats> {
+  return useQuery({
+    queryKey: [...QK.interviews, "dashboardStats", weekStart, weekEnd],
+    queryFn: () => getInterviewDashboardStats(weekStart, weekEnd),
+    staleTime: 2 * MIN,
+  });
+}
+export function useUpcomingInterviews(fromDate: string): UseQueryResult<Interview[]> {
+  return useQuery({
+    queryKey: [...QK.interviews, "upcoming", fromDate],
+    queryFn: () => getUpcomingInterviews(fromDate),
+    staleTime: 2 * MIN,
+  });
+}

@@ -1,7 +1,7 @@
 import { db, auth } from "../firebase";
 import {
   collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, deleteField,
-  query, where, orderBy, onSnapshot, writeBatch, setDoc, runTransaction,
+  query, where, orderBy, onSnapshot, writeBatch, setDoc, runTransaction, limit, getCountFromServer,
 } from "firebase/firestore";
 import { parseInterviewStart } from "../utils/dates";
 import { findBlockedDateFor } from "./blockedDates";
@@ -36,6 +36,49 @@ export const DEFAULT_FEEDBACK_QUESTIONS: FeedbackQuestion[] = [
 
 export async function getAllInterviews(): Promise<Interview[]> {
   const snap = await getDocs(query(collection(db, "interviews"), orderBy("scheduledDate", "desc")));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() } as Interview));
+}
+
+export interface InterviewDashboardStats {
+  total: number;
+  thisWeek: number;
+  pending: number;
+  completed: number;
+}
+
+// Four cheap server-side counts instead of getAllInterviews' full read of
+// every interview ever scheduled — the Admin Dashboard only ever needed
+// these numbers, not the underlying documents, so there's no reason for
+// every single login to re-download the org's entire interview history.
+// weekStart/weekEnd are "YYYY-MM-DD", same bounds Dashboard.jsx's own
+// isThisWeek() computes.
+export async function getInterviewDashboardStats(weekStart: string, weekEnd: string): Promise<InterviewDashboardStats> {
+  const col = collection(db, "interviews");
+  const [totalSnap, weekSnap, pendingSnap, completedSnap] = await Promise.all([
+    getCountFromServer(query(col)),
+    getCountFromServer(query(col, where("scheduledDate", ">=", weekStart), where("scheduledDate", "<=", weekEnd))),
+    getCountFromServer(query(col, where("status", "==", "pending_acceptance"))),
+    getCountFromServer(query(col, where("status", "==", "completed"))),
+  ]);
+  return {
+    total: totalSnap.data().count,
+    thisWeek: weekSnap.data().count,
+    pending: pendingSnap.data().count,
+    completed: completedSnap.data().count,
+  };
+}
+
+// The Admin Dashboard's "Upcoming Interviews" list only ever shows the next
+// 8 — this reads a bounded page from today onward instead of the full
+// collection, same cancelled/declined filtering and date+time sort just
+// done client-side on the (much smaller) result instead of the whole table.
+export async function getUpcomingInterviews(fromDate: string, maxDocs: number = 40): Promise<Interview[]> {
+  const snap = await getDocs(query(
+    collection(db, "interviews"),
+    where("scheduledDate", ">=", fromDate),
+    orderBy("scheduledDate", "asc"),
+    limit(maxDocs)
+  ));
   return snap.docs.map(d => ({ id: d.id, ...d.data() } as Interview));
 }
 
