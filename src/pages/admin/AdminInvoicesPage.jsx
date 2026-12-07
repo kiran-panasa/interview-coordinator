@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { IndianRupee, ChevronLeft, ChevronRight, Building2, User as UserIcon, Printer, Trash2, Check } from "lucide-react";
 import { useVendors, useUsers } from "../../hooks/queries";
 import { useAuth } from "../../AuthContext";
-import { getPayRates } from "../../api/payRates";
+import { getPayRates, repairPayRateKeys } from "../../api/payRates";
 import { getFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
 import {
   getInvoicesForMonth, createInvoice, markInvoiceProcessed, deleteInvoice,
@@ -55,7 +55,10 @@ export default function AdminInvoicesPage() {
   const periodStart = monthStartIso(month);
   const periodEnd = monthEndIso(month);
 
-  useEffect(() => { getPayRates().then(setPayRates); }, []);
+  // One-time self-heal for a since-fixed bug (a program-split rate's key
+  // used to ignore which program it was for) — see repairPayRateKeys'
+  // own comment. A no-op once nothing's left to fix.
+  useEffect(() => { repairPayRateKeys().then(() => getPayRates().then(setPayRates)); }, []);
   useEffect(() => { getFeedbackDeadlineSettings().then(setFeedbackDeadlineSettings); }, []);
   useEffect(() => {
     setLoadingInvoices(true);

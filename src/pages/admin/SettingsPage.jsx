@@ -26,7 +26,7 @@ import {
   getPrograms, createProgram, updateProgram, deleteProgram,
   getTemplates, updateTemplate, getCandidates, updateCandidate,
   getBlockedDates, createBlockedDate, updateBlockedDate, deleteBlockedDate,
-  getPayRates, addPayRateRevision, deletePayRateKey,
+  subscribeToPayRates, repairPayRateKeys, addPayRateRevision, deletePayRateKey,
   getPayRateDefaultPercentages, setPayRateDefaultPercentage,
 } from "../../api/firestore";
 import { rateKeyFor, resolveCurrentPayRates } from "../../utils/payRateHistory";
@@ -191,8 +191,19 @@ export default function SettingsPage() {
     getVendors().then(setVendors);
     getPrograms().then(setPrograms);
     getBlockedDates().then(setBlockedDates);
-    getPayRates().then(setPayRates);
     getPayRateDefaultPercentages().then(setPayRateDefaults);
+    // One-time self-heal for a since-fixed bug (a program-split rate's
+    // lookup key used to ignore which program it was for, so two
+    // different programs' rates could silently collide and one would
+    // vanish from the grid) — corrects any doc still carrying the old,
+    // wrong key; a no-op once nothing's left to fix. Runs before the live
+    // subscription below so a straggler doesn't flash stale for a moment.
+    repairPayRateKeys();
+    // Live, not a one-shot fetch — a one-time getPayRates() meant a change
+    // made on one device/tab never appeared on another until it was
+    // manually reloaded.
+    const unsubPayRates = subscribeToPayRates(setPayRates);
+    return unsubPayRates;
   }, []);
 
   // ── User Management handlers ──────────────────────────────────────────────
