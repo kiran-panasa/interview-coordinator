@@ -73,6 +73,26 @@ export const PAYABLE_OUTCOMES: InterviewStatus[] = [
   "completed", "partially_completed", "no_show", "dropped_off", "cancelled", "declined",
 ];
 
+// NOT a real Interview.status — a Pay Rates-only pseudo-outcome for a
+// "completed" interview whose feedback was submitted after its own
+// deadline (Settings -> General -> Feedback Deadline). Priced exactly like
+// any other outcome — its own rate per vendor/panelist/duration/program,
+// settable directly or via the "Default % of Completed" card, same as
+// Partially Completed/No Show — rather than one hardcoded global
+// percentage, so admin has the same per-scope flexibility here as
+// everywhere else in Pay Rates. computeInvoice only ever looks this up
+// when isFeedbackLate (src/utils/feedbackDeadline.js) is true for a
+// "completed" interview; if no rate is configured for it, that interview
+// is simply priced at the normal "completed" rate instead (never silently
+// zero) — see computeInvoice's own comment.
+export const LATE_FEEDBACK_OUTCOME = "completed_late";
+// The full set PayRatesTab.jsx (and the "Default % of Completed" card)
+// offer as outcome columns — PAYABLE_OUTCOMES plus the pseudo-outcome
+// above. Never used for invoice ELIGIBILITY (computeInvoice still checks
+// a real interview's status against PAYABLE_OUTCOMES only) — only for
+// which outcomes are pricing-configurable.
+export const PAY_RATE_OUTCOMES: string[] = [...PAYABLE_OUTCOMES, LATE_FEEDBACK_OUTCOME];
+
 // Admin-configured pricing table that invoice generation multiplies
 // interview counts against — see src/api/payRates.ts and
 // src/utils/invoiceCalc.js. Every rate is filed under a vendor
@@ -120,7 +140,9 @@ export interface PayRate {
   programIds?: string[];
   programNames?: string[];
   duration: number;
-  outcome: InterviewStatus;
+  // Usually a real InterviewStatus, but can also be LATE_FEEDBACK_OUTCOME
+  // ("completed_late") — see that const's own comment.
+  outcome: InterviewStatus | "completed_late";
   // The actual ₹ value every invoice computation reads (computeInvoice,
   // InvoiceBreakdown, the printable document) — always present and always
   // authoritative, regardless of how it was entered.
@@ -415,30 +437,22 @@ export interface InterviewerBreakSettings {
   updatedBy?: string;
 }
 
-// When a panelist must submit feedback (status moves off "scheduled") by,
-// and what happens in Pay Rates/invoicing if they miss it — see
-// src/utils/feedbackDeadline.js for the actual date math shared by every
-// read site (Interviews page's "Feedback Overdue" flag, Interviewer
-// Statistics/Vendor Dashboard's overdue counts, and computeInvoice's late
-// pay deduction). The deadline is always relative to the interview's OWN
-// scheduledDate, in IST, same timezone handling as every other interview
-// time calculation in this app (see toInterviewDateTime).
+// When a panelist must submit feedback (status moves off "scheduled") by —
+// see src/utils/feedbackDeadline.js for the actual date math shared by
+// every read site (Interviews page's "Feedback Overdue" flag, Interviewer
+// Statistics/Vendor Dashboard's overdue counts, and computeInvoice's late-
+// feedback pricing). The deadline is always relative to the interview's
+// OWN scheduledDate, in IST, same timezone handling as every other
+// interview time calculation in this app (see toInterviewDateTime). What
+// a LATE submission actually pays is NOT configured here — that's
+// LATE_FEEDBACK_OUTCOME's own rate in Pay Rates (per vendor/panelist/
+// duration, same as any other outcome), not a single global percentage.
 export interface FeedbackDeadlineSettings {
   // Days after the interview's own date the deadline falls on — 0 means
   // "the same day" (e.g. a 6th-dated interview is due by graceTime on the
   // 6th itself).
   graceDays: number;
   graceTime: string; // "HH:mm", 24-hour, IST — e.g. "23:59"
-  // % of the normal rate DEDUCTED (not kept) when feedback is submitted
-  // after the deadline — e.g. 50 means they're paid half of what that
-  // outcome would otherwise be worth, not zero and not the full rate. Only
-  // applies to outcomes that actually involve submitting feedback
-  // ("completed"/"partially_completed") — see isFeedbackLate. Feedback
-  // that's never submitted at all simply never becomes a payable outcome
-  // in the first place (the interview stays "scheduled" forever, which
-  // isn't in PAYABLE_OUTCOMES), so there's no separate "zero pay" case to
-  // configure here.
-  latePenaltyPercent: number;
   updatedAt?: string;
   updatedBy?: string;
 }

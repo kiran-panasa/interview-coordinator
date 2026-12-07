@@ -50,6 +50,13 @@ export const LABELS = {
   slot_booked:        "Slot Booked",
   moved_to_nudge:     "Moved to Nudge",
   dismissed:          "Dismissed",
+  // Not a real Interview.status — a Pay Rates-only pseudo-outcome
+  // (src/types.ts's LATE_FEEDBACK_OUTCOME) for a Completed interview whose
+  // feedback was submitted after its deadline, priced separately from a
+  // normal Completed when the admin's configured a rate for it. Never
+  // passed to <Badge>, only read via STATUS_LABELS[...] in Pay Rates/
+  // invoice UI.
+  completed_late:     "Completed (Late Feedback)",
 };
 
 import { memo } from "react";

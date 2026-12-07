@@ -7,14 +7,14 @@ import { reportFirestoreListenerError } from "../utils/firestoreSubscribe";
 // selfBookSettings.ts / interviewerBreakSettings.ts.
 const SETTINGS_DOC = doc(db, "settings", "feedbackDeadline");
 
-// Matches the policy already in force/announced to panelists (same-day
-// 11:59 PM, 50% deduction if missed) — not an arbitrary placeholder, so
-// the feature enforces what's already been communicated from the moment
-// it ships, with no separate first-time setup step required.
+// Matches the deadline already announced to panelists (same-day 11:59 PM)
+// — not an arbitrary placeholder, so the feature enforces it from the
+// moment it ships, with no separate first-time setup step required. What a
+// late submission actually pays is configured separately, as
+// LATE_FEEDBACK_OUTCOME's own rate in Pay Rates.
 const DEFAULTS: FeedbackDeadlineSettings = {
   graceDays: 0,
   graceTime: "23:59",
-  latePenaltyPercent: 50,
 };
 
 export function subscribeToFeedbackDeadlineSettings(

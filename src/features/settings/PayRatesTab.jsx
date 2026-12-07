@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import { IndianRupee, Plus, Building2, ChevronDown, X, History } from "lucide-react";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
-import { PAYABLE_OUTCOMES } from "../../types";
+import { PAY_RATE_OUTCOMES } from "../../types";
 import { rateKeyFor, resolveCurrentPayRates, historyFor } from "../../utils/payRateHistory";
 
 
@@ -227,7 +227,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
   // SOMEWHERE in this table; a genuinely empty column stays out of the way
   // until "+ Add Outcome" brings it in on demand, and drops out again on
   // the next load if it's still never been given a rate.
-  const [outcomes, setOutcomes] = useState(() => PAYABLE_OUTCOMES.filter(o => o === "completed" || existingOutcomes.includes(o)));
+  const [outcomes, setOutcomes] = useState(() => PAY_RATE_OUTCOMES.filter(o => o === "completed" || existingOutcomes.includes(o)));
   // Picks up an outcome that just got a rate from OUTSIDE a direct "+ Add
   // Outcome" click — namely the global default-% autofill (see
   // handleAddPayRate, SettingsPage.jsx), which can silently give a scope
@@ -312,7 +312,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
     setDurationProgramGroups(cur => ({ ...cur, [duration]: (cur[duration] || []).filter(g => g !== group) }));
   };
 
-  const outcomeOptions = PAYABLE_OUTCOMES.filter(o => !outcomes.includes(o)).map(o => ({ value: o, label: STATUS_LABELS[o] || o }));
+  const outcomeOptions = PAY_RATE_OUTCOMES.filter(o => !outcomes.includes(o)).map(o => ({ value: o, label: STATUS_LABELS[o] || o }));
   // A program already in one of THIS duration's groups can't join another
   // group for the same duration — there'd be no way to tell which group's
   // price should apply to it. Independent per duration, so the same
@@ -540,10 +540,10 @@ const DEFAULT_VISIBLE_DEFAULT_OUTCOMES = ["partially_completed", "no_show", "dro
 // auto-filled; a vendor/panelist who doesn't want an auto-filled outcome at
 // all can still remove that column as usual.
 function DefaultPercentagesCard({ defaults, onChange }) {
-  const [visible, setVisible] = useState(() => PAYABLE_OUTCOMES.filter(o =>
+  const [visible, setVisible] = useState(() => PAY_RATE_OUTCOMES.filter(o =>
     o !== "completed" && (DEFAULT_VISIBLE_DEFAULT_OUTCOMES.includes(o) || defaults?.percentages?.[o] != null)
   ));
-  const options = PAYABLE_OUTCOMES.filter(o => o !== "completed" && !visible.includes(o)).map(o => ({ value: o, label: STATUS_LABELS[o] || o }));
+  const options = PAY_RATE_OUTCOMES.filter(o => o !== "completed" && !visible.includes(o)).map(o => ({ value: o, label: STATUS_LABELS[o] || o }));
   const removeOutcome = (o) => {
     if (defaults?.percentages?.[o] != null) onChange(o, null);
     setVisible(cur => cur.filter(x => x !== o));

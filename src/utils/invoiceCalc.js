@@ -1,4 +1,4 @@
-import { PAYABLE_OUTCOMES } from "../types";
+import { PAYABLE_OUTCOMES, LATE_FEEDBACK_OUTCOME } from "../types";
 import { activeRateAsOf } from "./payRateHistory";
 import { isFeedbackLate } from "./feedbackDeadline";
 
@@ -21,11 +21,19 @@ import { isFeedbackLate } from "./feedbackDeadline";
 // something that actually happened) — which ones are actually priced above
 // ₹0 is entirely up to which rates the admin configured; everything else
 // (scheduled, pending_acceptance — hasn't happened yet) is skipped
-// entirely, same as it would be if it had no rate. feedbackDeadlineSettings
-// is optional (omitting it, or passing null, just means every interview
-// prices at its full rate, no late-feedback deduction applied) — see
-// isFeedbackLate (src/utils/feedbackDeadline.js) for exactly which
-// outcomes/timing qualify.
+// entirely, same as it would be if it had no rate.
+//
+// feedbackDeadlineSettings is optional (omitting it, or passing null, just
+// means nothing is ever treated as late). For a "completed" interview
+// whose feedback was submitted late (isFeedbackLate), this looks for a
+// rate filed under LATE_FEEDBACK_OUTCOME at that SAME scope — if the admin
+// has configured one (directly or via the "Default % of Completed" card),
+// that's what it pays, as its own separate line item ("Completed (Late
+// Feedback)"), same as any other outcome. If no such rate exists yet, it
+// simply falls back to the normal "completed" rate — a missing admin
+// setup step never silently docks pay on its own; the deduction only ever
+// happens because admin configured ITS OWN rate for this, same as they
+// would for Partially Completed or No Show.
 export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
   const todayIso = new Date().toISOString().slice(0, 10);
   const lineItemsByKey = new Map();
@@ -35,28 +43,30 @@ export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
     if (!PAYABLE_OUTCOMES.includes(iv.status)) return;
     const duration = iv.duration || 0;
     const asOf = iv.scheduledDate || todayIso;
-    const rate = activeRateAsOf(payRates, duration, iv.status, iv.interviewerId, iv.programId, asOf);
-    const late = isFeedbackLate(iv, feedbackDeadlineSettings);
-    const multiplier = late ? Math.max(0, 1 - (feedbackDeadlineSettings.latePenaltyPercent || 0) / 100) : 1;
-    const amount = rate ? Math.round(rate.amount * multiplier) : 0;
-    // Keyed by the SPECIFIC rate revision used AND whether the late penalty
-    // applied, not just duration+outcome — an on-time and a late Completed
-    // naturally become two separate line items (their own count/subtotal
-    // each) instead of silently averaging into one blended rate, same
-    // reasoning as splitting on a revised rate already does.
-    const key = `${duration}|${iv.status}|${rate ? rate.id : "none"}|${late ? "late" : "ontime"}`;
+    const late = iv.status === "completed" && isFeedbackLate(iv, feedbackDeadlineSettings);
+    const lateRate = late ? activeRateAsOf(payRates, duration, LATE_FEEDBACK_OUTCOME, iv.interviewerId, iv.programId, asOf) : null;
+    const outcome = lateRate ? LATE_FEEDBACK_OUTCOME : iv.status;
+    const rate = lateRate || activeRateAsOf(payRates, duration, iv.status, iv.interviewerId, iv.programId, asOf);
+    const amount = rate ? rate.amount : 0;
+    // Keyed by the SPECIFIC rate revision used, not just duration+outcome —
+    // a rate revised partway through the invoice period naturally produces
+    // two line items (old rate's count/subtotal, new rate's own), instead
+    // of silently averaging or misreporting a single blended rate. A late
+    // Completed with its OWN configured rate becomes its own line item
+    // (outcome = LATE_FEEDBACK_OUTCOME) for the same reason; one that falls
+    // back to the normal rate just blends into the normal Completed line.
+    const key = `${duration}|${outcome}|${rate ? rate.id : "none"}`;
 
     if (!lineItemsByKey.has(key)) {
       lineItemsByKey.set(key, {
         duration,
-        outcome: iv.status,
+        outcome,
         count: 0,
         rate: amount,
         subtotal: 0,
         // No matching rate card entry — still listed (so an admin notices
         // the gap) rather than silently priced at 0 with no explanation.
         hasRate: !!rate,
-        late,
       });
     }
     const line = lineItemsByKey.get(key);
@@ -73,7 +83,7 @@ export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
       });
     }
     const p = byInterviewer.get(interviewerKey);
-    p.countsByOutcome[iv.status] = (p.countsByOutcome[iv.status] || 0) + 1;
+    p.countsByOutcome[outcome] = (p.countsByOutcome[outcome] || 0) + 1;
     p.total += amount;
   });
 

@@ -43,14 +43,7 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
             ) : lineItems.map((l, i) => (
               <tr key={i}>
                 <td className="px-3 py-2 text-gray-600">{l.duration} min</td>
-                <td className="px-3 py-2 font-semibold text-gray-700">
-                  {STATUS_LABELS[l.outcome] || l.outcome}
-                  {l.late && (
-                    <span title="Feedback submitted after its deadline" className="ml-1.5 text-[10px] font-semibold text-amber-600 bg-amber-50 ring-1 ring-inset ring-amber-200 px-1.5 py-0.5 rounded-full">
-                      Late feedback
-                    </span>
-                  )}
-                </td>
+                <td className="px-3 py-2 font-semibold text-gray-700">{STATUS_LABELS[l.outcome] || l.outcome}</td>
                 <td className="px-3 py-2 text-right text-gray-700">{l.count}</td>
                 <td className="px-3 py-2 text-right text-gray-600">{l.hasRate ? `₹${l.rate.toLocaleString("en-IN")}` : <span className="text-amber-600">—</span>}</td>
                 <td className="px-3 py-2 text-right font-semibold text-gray-800">₹{l.subtotal.toLocaleString("en-IN")}</td>
