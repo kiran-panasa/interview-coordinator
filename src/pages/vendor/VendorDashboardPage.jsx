@@ -16,8 +16,7 @@ import { getTemplates } from "../../api/templates";
 import { getPayRates } from "../../api/payRates";
 import { getFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
 import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
-import { createInvoice, getInvoicesForVendor, confirmInvoice } from "../../api/invoices";
-import { computeInvoice } from "../../utils/invoiceCalc";
+import { getInvoicesForVendor, confirmInvoice } from "../../api/invoices";
 import { openInvoicePrintWindow } from "../../utils/invoiceDocument";
 import InvoiceBreakdown from "../../features/interviews/InvoiceBreakdown";
 import { exportInterviewerStats } from "../../utils/interviewerStatsExport";
@@ -39,18 +38,6 @@ const NAV = [
 // real company billed one lump sum a month) — an "individual"-billing
 // vendor's panelists invoice themselves instead, from their own portal.
 const INVOICE_NAV_ITEM = { id: "invoice", label: "Invoice", icon: IndianRupee };
-
-// The full previous calendar month, recomputed fresh each time — same
-// default an invoice is most often generated for (the month that just
-// ended), independent of the Panelists/Stats tabs' own default range.
-function previousMonthRangeForInvoice() {
-  const now = new Date();
-  const firstOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const lastOfPrevMonth  = new Date(firstOfThisMonth.getTime() - 24 * 60 * 60 * 1000);
-  const firstOfPrevMonth = new Date(lastOfPrevMonth.getFullYear(), lastOfPrevMonth.getMonth(), 1);
-  const iso = d => d.toISOString().slice(0, 10);
-  return { from: iso(firstOfPrevMonth), to: iso(lastOfPrevMonth) };
-}
 
 function Card({ children, className = "" }) {
   return <div className={`bg-white rounded-[1.75rem] border border-gray-100 shadow-soft ${className}`}>{children}</div>;
@@ -268,18 +255,13 @@ export default function VendorDashboardPage() {
   // distinct from the Panelists/Stats date-range filter above.
   const [leaderboardPeriod, setLeaderboardPeriod] = useState("week");
 
-  // Invoice tab — its own period (defaults to last month, same reasoning as
-  // the Leaderboard toggle above: its own concept, not tied to the
-  // Panelists/Stats range), a live unsaved preview from Calculate, the
-  // saving state, and this vendor's past saved invoices.
-  const invoiceDefaultRange = previousMonthRangeForInvoice();
-  const [invoicePeriodFrom, setInvoicePeriodFrom] = useState(invoiceDefaultRange.from);
-  const [invoicePeriodTo,   setInvoicePeriodTo]   = useState(invoiceDefaultRange.to);
   const [payRates,       setPayRates]       = useState([]);
   const [feedbackDeadlineSettings, setFeedbackDeadlineSettings] = useState(null);
+  // This vendor's past saved invoices (Invoice tab) — generation itself only
+  // happens centrally from Admin → Invoices now, never from this page, so
+  // there's nothing to preview/save here, just what's already been issued.
   const [pastInvoices,   setPastInvoices]   = useState([]);
-  const [invoicePreview, setInvoicePreview] = useState(null);
-  const [savingInvoice,  setSavingInvoice]  = useState(false);
+  const [expandedInvoiceId, setExpandedInvoiceId] = useState(null);
 
   // Normal path (a vendor contact's own account, real vendor role or an
   // admin/interviewer also designated one) always uses their OWN
@@ -386,38 +368,6 @@ export default function VendorDashboardPage() {
   // per panelist (individual), see the PayRate type's own comment.
   const thisVendorRates = payRates.filter(r => r.vendorId === vendorId);
 
-  // Only a preview until Save Invoice is clicked — freely recalculable
-  // (different period, rate card just edited) with zero side effects.
-  const invoiceInterviews = interviews.filter(iv => iv.scheduledDate >= invoicePeriodFrom && iv.scheduledDate <= invoicePeriodTo);
-  const handleCalculateInvoice = () => {
-    // Only the flat (no interviewerId) rates apply to the ONE lump invoice
-    // an "invoiced" vendor gets — an "individual" vendor never reaches this
-    // (no Calculate button shown), its panelists price their own.
-    setInvoicePreview(computeInvoice(invoiceInterviews, thisVendorRates.filter(r => !r.interviewerId), feedbackDeadlineSettings));
-  };
-  const handleSaveInvoice = async () => {
-    if (!invoicePreview) return;
-    setSavingInvoice(true);
-    try {
-      await createInvoice({
-        scope: "vendor",
-        vendorId,
-        vendorName: vendor?.name || "",
-        periodStart: invoicePeriodFrom,
-        periodEnd: invoicePeriodTo,
-        lineItems: invoicePreview.lineItems,
-        panelists: invoicePreview.panelists,
-        total: invoicePreview.total,
-        generatedBy: currentUser?.uid || "",
-        generatedByName: userProfile?.displayName || userProfile?.email || "Admin",
-      });
-      const refreshed = await getInvoicesForVendor(vendorId);
-      setPastInvoices(refreshed);
-      setInvoicePreview(null);
-    } finally {
-      setSavingInvoice(false);
-    }
-  };
   // The REAL vendor contact confirming their own invoice's interview/
   // payment counts are accurate (see the Invoice type's own status
   // comment) — never shown to an admin just browsing this dashboard, since
@@ -1029,41 +979,14 @@ export default function VendorDashboardPage() {
                     <ReadOnlyRateGrid vendorId={vendorId} rates={thisVendorRates} panelists={isInvoicedVendor ? null : interviewers} />
                   </Card>
 
-                  {isAdminBrowsing && isInvoicedVendor && (
-                    <Card className="p-5">
-                      <p className="text-sm font-bold text-gray-800 mb-3">Generate a new invoice</p>
-                      <div className="flex items-center gap-2 flex-wrap mb-3">
-                        <DatePicker value={invoicePeriodFrom} onChange={e => { setInvoicePeriodFrom(e.target.value); setInvoicePreview(null); }}
-                          className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 bg-white" />
-                        <span className="text-gray-400 text-sm">–</span>
-                        <DatePicker value={invoicePeriodTo} min={invoicePeriodFrom || undefined} onChange={e => { setInvoicePeriodTo(e.target.value); setInvoicePreview(null); }}
-                          className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 bg-white" />
-                        <button onClick={handleCalculateInvoice}
-                          className="px-4 py-2 bg-gray-900 text-white text-sm font-semibold rounded-full hover:bg-gray-800 transition-colors">
-                          Calculate
-                        </button>
-                      </div>
-                      {invoicePreview && (
-                        <div className="space-y-4">
-                          <InvoiceBreakdown {...invoicePreview} />
-                          <div className="flex gap-2">
-                            <button onClick={handleSaveInvoice} disabled={savingInvoice}
-                              className="flex-1 py-2.5 bg-brand-600 text-white text-sm font-bold rounded-full hover:bg-brand-700 disabled:opacity-60 transition-colors">
-                              {savingInvoice ? "Saving…" : "Save Invoice"}
-                            </button>
-                            <button onClick={() => setInvoicePreview(null)}
-                              className="px-5 py-2.5 text-sm font-semibold text-gray-500 hover:bg-gray-50 rounded-full transition-colors">
-                              Discard
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </Card>
-                  )}
-
                   {isInvoicedVendor && (
                   <div>
                     <p className="text-sm font-bold text-gray-800 mb-3">Past invoices</p>
+                    <p className="text-xs text-gray-400 mb-3">
+                      {isAdminBrowsing
+                        ? "Generated centrally from Admin → Invoices, not from here. Click an invoice to see its full breakdown."
+                        : "Click an invoice to see its full breakdown and confirm it's accurate."}
+                    </p>
                     {pastInvoices.length === 0 ? (
                       <Card className="p-8 text-center">
                         <p className="text-sm text-gray-400">No invoices generated yet.</p>
@@ -1072,33 +995,48 @@ export default function VendorDashboardPage() {
                       <div className="space-y-2.5">
                         {pastInvoices.map(inv => {
                           const status = inv.status || "pending_confirmation";
+                          const isOpen = expandedInvoiceId === inv.id;
                           return (
-                          <Card key={inv.id} className="p-4 flex items-center justify-between gap-3 flex-wrap">
-                            <div>
-                              <p className="text-sm font-bold text-gray-800">{formatDate(inv.periodStart)} – {formatDate(inv.periodEnd)}</p>
-                              <p className="text-xs text-gray-400 mt-0.5">Generated {formatDate(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
-                              <span className={`inline-block mt-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
-                                status === "processed" ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
-                                  : status === "confirmed" ? "bg-brand-50 text-brand-700 ring-brand-200"
-                                  : "bg-amber-50 text-amber-700 ring-amber-200"
-                              }`}>
-                                {status === "processed" ? "Processed" : status === "confirmed" ? "Confirmed" : "Pending your confirmation"}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-3">
-                              <p className="text-base font-bold text-gray-900">₹{inv.total.toLocaleString("en-IN")}</p>
-                              {!isAdminBrowsing && status === "pending_confirmation" && (
-                                <button onClick={() => handleConfirmInvoice(inv)}
-                                  title="Confirm the interview count and payment amount above are accurate"
-                                  className="text-xs font-semibold text-white bg-brand-600 rounded-full px-3 py-1.5 hover:bg-brand-700 transition-colors">
-                                  Confirm Accurate
+                          <Card key={inv.id} className="overflow-hidden">
+                            <div role="button" tabIndex={0}
+                              onClick={() => setExpandedInvoiceId(cur => cur === inv.id ? null : inv.id)}
+                              onKeyDown={e => { if (e.key === "Enter") setExpandedInvoiceId(cur => cur === inv.id ? null : inv.id); }}
+                              className="p-4 flex items-center justify-between gap-3 flex-wrap cursor-pointer hover:bg-gray-50/60 transition-colors">
+                              <div>
+                                <p className="text-sm font-bold text-gray-800">{formatDate(inv.periodStart)} – {formatDate(inv.periodEnd)}</p>
+                                <p className="text-xs text-gray-400 mt-0.5">Generated {formatDate(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
+                                <span className={`inline-block mt-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
+                                  status === "processed" ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                                    : status === "confirmed" ? "bg-brand-50 text-brand-700 ring-brand-200"
+                                    : "bg-amber-50 text-amber-700 ring-amber-200"
+                                }`}>
+                                  {status === "processed" ? "Processed" : status === "confirmed" ? "Confirmed" : "Pending your confirmation"}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-3">
+                                <p className="text-base font-bold text-gray-900">₹{inv.total.toLocaleString("en-IN")}</p>
+                                <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv); }}
+                                  className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
+                                  <Printer className="w-3.5 h-3.5" /> Print / PDF
                                 </button>
-                              )}
-                              <button onClick={() => openInvoicePrintWindow(inv)}
-                                className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
-                                <Printer className="w-3.5 h-3.5" /> Print / PDF
-                              </button>
+                              </div>
                             </div>
+                            {isOpen && (
+                              <div className="px-4 pb-4 border-t border-gray-100 pt-4 space-y-3">
+                                <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total} />
+                                {!isAdminBrowsing && status === "pending_confirmation" && (
+                                  <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+                                    <p className="text-xs text-amber-800">
+                                      I confirm the interview counts and payment amount above are accurate.
+                                    </p>
+                                    <button onClick={e => { e.stopPropagation(); handleConfirmInvoice(inv); }}
+                                      className="flex-shrink-0 text-xs font-semibold text-white bg-brand-600 rounded-full px-4 py-1.5 hover:bg-brand-700 transition-colors">
+                                      Confirm &amp; Proceed
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </Card>
                           );
                         })}
