@@ -631,7 +631,12 @@ export default function SettingsPage() {
   // One outcome's default % of Completed, applied automatically wherever a
   // Completed rate is entered (see handleAddPayRate above) — editable any
   // time; changing it only affects FUTURE auto-fills, never rewrites a rate
-  // already auto-filled under the old percentage.
+  // already auto-filled under the old percentage. Setting a NEW default
+  // also immediately backfills it onto every scope that ALREADY has a
+  // Completed rate but no rate of its own yet for this outcome — otherwise
+  // a default added after the fact would only ever apply going forward,
+  // leaving every vendor/panelist priced before today silently missing it
+  // until their Completed rate happened to be re-entered.
   const handleSetPayRateDefaultPercentage = async (outcome, pct) => {
     await setPayRateDefaultPercentage(outcome, pct, currentUser.uid);
     setPayRateDefaults(cur => {
@@ -639,6 +644,29 @@ export default function SettingsPage() {
       if (pct == null) delete percentages[outcome]; else percentages[outcome] = pct;
       return { ...cur, percentages };
     });
+    if (pct == null) return;
+
+    const current = resolveCurrentPayRates(payRates);
+    const currentKeys = new Set(current.map(r => r.rateKey));
+    const effectiveFrom = new Date().toISOString().slice(0, 10);
+    let nextPayRates = payRates;
+    for (const c of current.filter(r => r.outcome === "completed")) {
+      const siblingKey = rateKeyFor(c.vendorId, c.interviewerId, c.duration, outcome, c.programIds);
+      if (currentKeys.has(siblingKey)) continue;
+      const siblingData = {
+        vendorId: c.vendorId, vendorName: c.vendorName,
+        ...(c.interviewerId ? { interviewerId: c.interviewerId, interviewerName: c.interviewerName } : {}),
+        ...(c.programIds ? { programIds: c.programIds, programNames: c.programNames } : {}),
+        duration: c.duration, outcome, amount: Math.round(c.amount * (pct / 100)), percentOfCompleted: pct,
+      };
+      const id = await addPayRateRevision(siblingData, currentUser.uid);
+      nextPayRates = [...nextPayRates, {
+        id, ...siblingData, rateKey: siblingKey, effectiveFrom,
+        createdAt: new Date().toISOString(), createdBy: currentUser.uid,
+      }];
+      currentKeys.add(siblingKey);
+    }
+    setPayRates(nextPayRates);
   };
   // Wipes a cell's entire history — used when a cell is blanked back to
   // "unpaid" or its whole Duration/Outcome column is removed (PayRatesTab
