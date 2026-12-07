@@ -5,7 +5,7 @@ import { updateInterview, createInterview, logInterviewHistory, fetchMeetLinkFor
 import { createNotification } from "../api/notifications";
 import { collapseSlotsByDurationGrouped, mergeSlotsAcrossInterviewers } from "./slotAvailability";
 import { callAppsScript } from "../lib/appsScript";
-import { formatDate, formatTimeLabel } from "./dates";
+import { formatDate, formatTimeLabel, timeToMinutes, toInterviewDateTime } from "./dates";
 
 const APPS_SCRIPT_URL    = import.meta.env.VITE_APPS_SCRIPT_URL;
 const APPS_SCRIPT_SECRET = import.meta.env.VITE_APPS_SCRIPT_SECRET;
@@ -72,6 +72,17 @@ export async function getEligibleInterviewerIds(template) {
   return explicitIds ? explicitIds.filter(id => skillMatched.includes(id)) : skillMatched;
 }
 
+// True once the interview's own slot has already happened — swapping in a
+// different interviewer for a date/time that's already passed makes no
+// sense (there's no "same slot" left to actually run), so both
+// attemptReassignment and attemptDeclineReassignment skip straight to their
+// normal cancel/decline handling instead of searching for a replacement.
+function isSlotInPast(scheduledDate, scheduledTime) {
+  if (!scheduledDate) return false;
+  const totalMinutes = timeToMinutes(scheduledTime);
+  return toInterviewDateTime(scheduledDate, Math.floor(totalMinutes / 60), totalMinutes % 60) < new Date();
+}
+
 // Shared by attemptReassignment (cancel) and attemptDeclineReassignment
 // (decline) below — finds a different eligible interviewer with a real open
 // slot at the interview's exact date/time, or null if nobody qualifies.
@@ -123,6 +134,7 @@ async function findAvailableInterviewerForSlot(interview, template) {
 // existing "Pick Another Slot" prompt).
 export async function attemptReassignment(interview, template, { reason, cause, actorUid, actorName }) {
   if (!interview?.interviewerId || !interview?.scheduledDate || !interview?.scheduledTime) return null;
+  if (isSlotInPast(interview.scheduledDate, interview.scheduledTime)) return null;
 
   const newInterviewer = await findAvailableInterviewerForSlot(interview, template);
   if (!newInterviewer) return null;
@@ -179,6 +191,7 @@ export async function attemptReassignment(interview, template, { reason, cause, 
 // sees it in the Declined list and can manually reassign).
 export async function attemptDeclineReassignment(interview, template, { reason }) {
   if (!interview?.interviewerId || !interview?.scheduledDate || !interview?.scheduledTime) return null;
+  if (isSlotInPast(interview.scheduledDate, interview.scheduledTime)) return null;
 
   const newInterviewer = await findAvailableInterviewerForSlot(interview, template);
   if (!newInterviewer) return null;
