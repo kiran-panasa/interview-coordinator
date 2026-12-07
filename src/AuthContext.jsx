@@ -29,12 +29,33 @@ export function AuthProvider({ children }) {
       // New account — check invite to assign correct role/status immediately
       const isBootstrap = user.email?.toLowerCase() === BOOTSTRAP_EMAIL.toLowerCase();
       const invite = !isBootstrap ? await getInviteByEmail(user.email).catch(e => { logError(e, { label: "getInviteByEmail" }); return null; }) : null;
+      // No invite for this email (and not the bootstrap admin) — reject the
+      // signup outright, same policy LoginPage.jsx's own public signup form
+      // already enforces (its own comment: "only someone an admin already
+      // invited is allowed to actually create an account"). This used to
+      // instead write a "pending" profile here, which raced against
+      // LoginPage.jsx's own identical invite check running concurrently off
+      // the SAME signup — onAuthStateChanged fires as soon as the Auth
+      // account exists, independently of LoginPage's own await chain, so
+      // whichever of the two finished first decided the outcome. When THIS
+      // one lost the race, LoginPage.jsx's cred.user.delete() removed the
+      // AUTH account afterward, but that call never touches Firestore —
+      // leaving this "pending" doc behind forever, orphaned under a uid
+      // with no account left at all. Doing the exact same reject-not-create
+      // here closes the race by making both sides converge on the same
+      // "nothing is written" outcome, whichever actually runs first.
+      if (!isBootstrap && !invite) {
+        await user.delete().catch(e => logError(e, { label: "rejectSignup:deleteAuthUser", uid: user.uid }));
+        await signOut(auth).catch(() => {});
+        setUserProfile(null);
+        return;
+      }
       await createUserProfile(user.uid, {
         email:       user.email,
         displayName: invite?.name || user.displayName || user.email.split("@")[0],
         phone:       invite?.phone || null,
-        role:        isBootstrap ? "admin"      : (invite ? (invite.role || "interviewer") : null),
-        status:      isBootstrap ? "active"     : (invite ? "active"      : "pending"),
+        role:        isBootstrap ? "admin"      : (invite.role || "interviewer"),
+        status:      "active",
         // Only ever present on a "vendor"-role invite (see the Settings ->
         // Invite modal's "Which Vendor?" picker) — carries straight over so
         // a brand-new vendor-only account lands with Vendor Dashboard

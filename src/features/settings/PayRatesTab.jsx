@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { IndianRupee, Plus, Building2, ChevronDown, X, History } from "lucide-react";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { PAY_RATE_OUTCOMES } from "../../types";
-import { rateKeyFor, resolveCurrentPayRates, historyFor } from "../../utils/payRateHistory";
+import { rateKeyFor, resolveCurrentPayRates, buildRowHistory } from "../../utils/payRateHistory";
 
 
 // The two most common durations shown by default — never a hard limit,
