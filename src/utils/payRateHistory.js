@@ -64,9 +64,17 @@ export function buildRowHistory(payRates, duration, groupIds, outcomes, intervie
 // The revision that was actually in force on one specific interview's own
 // date — NOT just "today's" rate — so an invoice always prices each
 // interview at whatever the rate card said on the day it happened, even if
-// it's since been revised. Matches on interviewerId the same way the old
-// single-rate-per-cell model did: an explicit id must match exactly, while
-// a flat (vendor-level, no interviewerId) rate matches rows with none set.
+// it's since been revised.
+//
+// interviewerId matching is asymmetric, not equality — same shape as
+// programIds just below: a rate with NO interviewerId is a flat,
+// vendor-level rate that applies "regardless of which of its panelists did
+// the interview" (see PayRate's own comment in types.ts), so it must match
+// every interview for that vendor, whoever actually conducted it — an
+// EQUALITY check here would compare that blank interviewerId against the
+// interview's own real one and never match at all. Only a rate that itself
+// has an interviewerId set (an "individual"-billingType vendor's own
+// per-panelist rate) narrows to that one person's interviews.
 //
 // programIds matching is asymmetric, not equality: a rate with NO
 // programIds set applies regardless of which program the interview was for
@@ -79,7 +87,7 @@ export function buildRowHistory(payRates, duration, groupIds, outcomes, intervie
 export function activeRateAsOf(payRates, duration, outcome, interviewerId, programId, asOfDate) {
   const candidates = payRates.filter(r =>
     r.duration === duration && r.outcome === outcome
-    && (r.interviewerId || null) === (interviewerId || null)
+    && (!r.interviewerId || r.interviewerId === interviewerId)
     && r.effectiveFrom <= asOfDate
     && (!r.programIds || !r.programIds.length || r.programIds.includes(programId))
   );
