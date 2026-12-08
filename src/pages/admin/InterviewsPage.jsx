@@ -15,7 +15,7 @@ import BulkScheduleModal from "../../features/interviews/BulkScheduleModal";
 import { exportFeedbackToExcel } from "../../utils/feedbackExport";
 import { sendInviteConfirmationEmails } from "../../utils/inviteEmails";
 import { scheduleInterviewMeet, refreshMeetLink, correctInterviewStatus, getInterviewsForCandidateTemplate } from "../../api/interviews";
-import { getFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
+import { subscribeToFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
 import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
 import { buildFeedbackFromCSV } from "../../services/import.service";
 import { useAuth } from "../../AuthContext";
@@ -111,7 +111,7 @@ export default function InterviewsPage() {
   const { data: vendors     = [] } = useVendors();
   const { data: templates   = [] } = useTemplates();
   const [feedbackDeadlineSettings, setFeedbackDeadlineSettings] = useState(null);
-  useEffect(() => { getFeedbackDeadlineSettings().then(setFeedbackDeadlineSettings).catch(() => {}); }, []);
+  useEffect(() => subscribeToFeedbackDeadlineSettings(setFeedbackDeadlineSettings), []);
   const { data: programs    = [] } = usePrograms();
   const { data: rounds      = [] } = useRounds();
   const interviewers = useMemo(() =>

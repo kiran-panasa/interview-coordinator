@@ -5,7 +5,7 @@ import { useInterviewsInDateRange } from "../../hooks/subscriptions";
 import { useTemplates, usePrograms, useUsers, useVendors } from "../../hooks/queries";
 import { exportInterviewerStats } from "../../utils/interviewerStatsExport";
 import { countsAsCompletedWork } from "../../utils/interviewCompletionStats";
-import { getFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
+import { subscribeToFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
 import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
 import SkillsSelect from "../../components/SkillsSelect";
 
@@ -85,7 +85,7 @@ export default function InterviewerStatsPage() {
   const [dateTo,       setDateTo]       = useState(todayIso());
   const { interviews }   = useInterviewsInDateRange(dateFrom, dateTo);
   const [feedbackDeadlineSettings, setFeedbackDeadlineSettings] = useState(null);
-  useEffect(() => { getFeedbackDeadlineSettings().then(setFeedbackDeadlineSettings).catch(() => {}); }, []);
+  useEffect(() => subscribeToFeedbackDeadlineSettings(setFeedbackDeadlineSettings), []);
   const { data: templates = [] } = useTemplates();
   const { data: programs  = [] } = usePrograms();
   const { data: usersAll  = [] } = useUsers();

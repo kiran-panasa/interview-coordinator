@@ -11,6 +11,8 @@ import { useInterviewsInDateRange } from "../../hooks/subscriptions";
 import { useTemplates, usePrograms, useUsers, useVendors } from "../../hooks/queries";
 import { usePagination } from "../../hooks/usePagination";
 import { isSupersededPartial } from "../../utils/interviewCompletionStats";
+import { subscribeToFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
+import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
 import { exportVendorAnalytics } from "../../utils/vendorAnalyticsExport";
 import { getSlotsForInterviewers, getBusyWindowsForInterviewers } from "../../api/firestore";
 import { collapseSlotsByDurationGrouped } from "../../utils/slotAvailability";
@@ -111,6 +113,7 @@ const ACCENT = {
   cancelled:  { border: "border-amber-300",   text: "text-amber-700" },
   noShow:     { border: "border-red-300",     text: "text-red-700" },
   droppedOff: { border: "border-rose-300",    text: "text-rose-700" },
+  overdueFeedback: { border: "border-orange-300", text: "text-orange-700" },
 };
 
 // A colored initial avatar per vendor/panelist row — same deterministic
@@ -146,18 +149,24 @@ const SORT_OPTIONS = [
   { id: "cancellationRate", name: "Cancellation Rate" },
   { id: "noShowRate",       name: "No-Show Rate" },
   { id: "droppedOff",       name: "Candidate Drop-Off" },
+  { id: "overdueFeedback",  name: "Feedback Overdue" },
 ];
 
 function emptyCounts() {
   return {
     scheduled: 0, completed: 0, partiallyCompleted: 0, rescheduled: 0,
     cancelledAdmin: 0, cancelledStudent: 0, cancelledInterviewer: 0,
-    noShow: 0, droppedOff: 0, declined: 0,
+    noShow: 0, droppedOff: 0, declined: 0, overdueFeedback: 0,
   };
 }
 
-function bumpCounts(row, iv) {
+// feedbackDeadlineSettings is only used for the cross-cutting Feedback
+// Overdue count (see isFeedbackOverdue's own comment) — a "scheduled"
+// interview past its own feedback deadline, independent of every other
+// bucket below (it's still also counted toward Scheduled/Yet to Start).
+function bumpCounts(row, iv, feedbackDeadlineSettings) {
   row.scheduled++;
+  if (isFeedbackOverdue(iv, feedbackDeadlineSettings)) row.overdueFeedback++;
   if (iv.status === "completed") row.completed++;
   else if (iv.status === "partially_completed" && !isSupersededPartial(iv)) row.partiallyCompleted++;
   else if (iv.status === "no_show") row.noShow++;
@@ -207,6 +216,12 @@ const pct = (n) => `${n.toFixed(0)}%`;
 
 export default function VendorAnalyticsPage() {
   const { userProfile } = useAuth();
+
+  // A live subscription (not a one-time fetch) — same reasoning as Settings
+  // -> Pay Rates' own fix: settings an admin edits in a different tab/device
+  // should show up here without a manual reload.
+  const [feedbackDeadlineSettings, setFeedbackDeadlineSettings] = useState(null);
+  useEffect(() => subscribeToFeedbackDeadlineSettings(setFeedbackDeadlineSettings), []);
 
   const [period,     setPeriod]     = useState("week"); // day | week | month | overall
   const [compareBy,  setCompareBy]  = useState("vendor"); // vendor | panelist
@@ -437,10 +452,10 @@ export default function VendorAnalyticsPage() {
   // always reconcile exactly with the KPI cards above it. ──────────────
   const aggregateTotals = (list) => {
     const acc = emptyCounts();
-    list.forEach(iv => bumpCounts(acc, iv));
+    list.forEach(iv => bumpCounts(acc, iv, feedbackDeadlineSettings));
     return withRates(acc);
   };
-  const totals = useMemo(() => aggregateTotals(statsFiltered), [statsFiltered]);
+  const totals = useMemo(() => aggregateTotals(statsFiltered), [statsFiltered, feedbackDeadlineSettings]);
 
   // ── Trend chart data — reuses the exact same `filtered` list and the
   // exact same bumpCounts/withRates math as the KPI cards/table above, just
@@ -590,7 +605,7 @@ export default function VendorAnalyticsPage() {
     list.forEach(iv => {
       const key = keyOf(iv);
       if (!map.has(key)) { map.set(key, { key, name: nameOf(iv, key), ...emptyCounts() }); ivrSets.set(key, new Set()); }
-      bumpCounts(map.get(key), iv);
+      bumpCounts(map.get(key), iv, feedbackDeadlineSettings);
       if (iv.interviewerEmail) ivrSets.get(key).add(iv.interviewerEmail);
     });
     return [...map.values()].map(r => ({
@@ -609,14 +624,14 @@ export default function VendorAnalyticsPage() {
       slotsReceived: slotCountsByVendor.get(r.key)?.received || 0,
       unutilizedSlots: slotCountsByVendor.get(r.key)?.unutilized || 0,
     })
-  ), [statsFiltered, panelistsByVendor, slotCountsByVendor, vendorsById]); // eslint-disable-line
+  ), [statsFiltered, panelistsByVendor, slotCountsByVendor, vendorsById, feedbackDeadlineSettings]); // eslint-disable-line
 
   const panelistRows = useMemo(() => groupRows(
     statsFiltered,
     iv => iv.interviewerEmail || "(unknown)",
     (iv, key) => iv.interviewerName || usersByEmail.get(key)?.displayName || key,
     (r) => ({ vendorName: vendorNameOf(usersByEmail.get(r.key)?.vendorId) })
-  ), [statsFiltered, usersByEmail, vendorsById]); // eslint-disable-line
+  ), [statsFiltered, usersByEmail, vendorsById, feedbackDeadlineSettings]); // eslint-disable-line
 
   const allRows = compareBy === "vendor" ? vendorRows : panelistRows;
 
@@ -643,19 +658,19 @@ export default function VendorAnalyticsPage() {
   };
 
   const handleExport = () => {
-    const base = ["Scheduled", "Completed", "Completion Rate", "Partially Completed", "Rescheduled", "Cancelled by Admin", "Cancelled by Student", "Cancelled by Interviewer (incl. Declined)", "Cancellation Rate", "No-Show", "No-Show Rate", "Candidate Drop-Off"];
+    const base = ["Scheduled", "Completed", "Completion Rate", "Partially Completed", "Rescheduled", "Cancelled by Admin", "Cancelled by Student", "Cancelled by Interviewer (incl. Declined)", "Cancellation Rate", "No-Show", "No-Show Rate", "Candidate Drop-Off", "Feedback Overdue"];
     const headers = compareBy === "vendor" ? ["Vendor", "Total Interviewers", "Interviewers with Interviews", "Slots Received", "Unutilized Slots", ...base] : ["Panelist", "Vendor", ...base];
     const toRow = (r) => [
       r.name, ...(compareBy === "vendor" ? [r.panelists, r.panelistsScheduled, r.slotsReceived, r.unutilizedSlots] : [r.vendorName]),
       r.scheduled, r.completed, `${r.completionRate.toFixed(1)}%`, r.partiallyCompleted, r.rescheduled,
       r.cancelledAdmin, r.cancelledStudent, r.cancelledInterviewer + r.declined, `${r.cancellationRate.toFixed(1)}%`,
-      r.noShow, `${r.noShowRate.toFixed(1)}%`, r.droppedOff,
+      r.noShow, `${r.noShowRate.toFixed(1)}%`, r.droppedOff, r.overdueFeedback,
     ];
     const rows = sortedRows.map(toRow);
     rows.push(["Total", ...(compareBy === "vendor" ? [totalPanelists, totalPanelistsScheduled, totalSlotsReceived, totalUnutilizedSlots] : ["—"]),
       totals.scheduled, totals.completed, `${totals.completionRate.toFixed(1)}%`, totals.partiallyCompleted, totals.rescheduled,
       totals.cancelledAdmin, totals.cancelledStudent, totals.cancelledInterviewer + totals.declined, `${totals.cancellationRate.toFixed(1)}%`,
-      totals.noShow, `${totals.noShowRate.toFixed(1)}%`, totals.droppedOff]);
+      totals.noShow, `${totals.noShowRate.toFixed(1)}%`, totals.droppedOff, totals.overdueFeedback]);
     exportVendorAnalytics(headers, rows, `vendor_analytics_${compareBy}`);
   };
 
@@ -700,6 +715,9 @@ export default function VendorAnalyticsPage() {
     // a real, if incomplete, evaluation) — the candidate joined, then left
     // before there was anything meaningful to assess.
     { key: "droppedOff",           label: "Candidate Drop-Off",   icon: LogOut,        color: "text-rose-600",    iconBg: "bg-rose-50",     value: totals.droppedOff },
+    // Still "scheduled" past its own feedback deadline — see Settings ->
+    // General -> Feedback Deadline and the Interviews page's own flag.
+    { key: "overdueFeedback",      label: "Feedback Overdue",     icon: AlertTriangle, color: "text-orange-600",  iconBg: "bg-orange-50",   value: totals.overdueFeedback },
     { key: "slotsReceived",        label: `Slots Received (${effectiveSlotDuration}-min)`,   icon: CalendarDays, color: "text-cyan-600", iconBg: "bg-cyan-50", value: slotsLoading ? "…" : totalSlotsReceived },
     { key: "unutilizedSlots",      label: `Unutilized Slots (${effectiveSlotDuration}-min)`, icon: CalendarDays, color: "text-cyan-600", iconBg: "bg-cyan-50", value: slotsLoading ? "…" : totalUnutilizedSlots },
   ];
@@ -1015,6 +1033,8 @@ export default function VendorAnalyticsPage() {
                   <SortableHeader field="noShowRate" label="No-Show Rate" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} align="right" accent={ACCENT.noShow} />
                   <SortableHeader field="droppedOff" label="Drop-Off" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.droppedOff}
                     title="Candidate joined, then left before there was enough to evaluate." />
+                  <SortableHeader field="overdueFeedback" label="Feedback Overdue" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.overdueFeedback}
+                    title="Still sitting in Scheduled past its own feedback deadline (Settings -> General -> Feedback Deadline)." />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
@@ -1050,6 +1070,7 @@ export default function VendorAnalyticsPage() {
                       <td className="px-4 py-3 text-right text-red-500">{r.noShow}</td>
                       <td className="px-4 py-3 text-right text-red-600">{pct(r.noShowRate)}</td>
                       <td className="px-4 py-3 text-right text-rose-600">{r.droppedOff}</td>
+                      <td className="px-4 py-3 text-right text-orange-600 font-semibold">{r.overdueFeedback}</td>
                     </tr>
                   );
                 })}
@@ -1077,6 +1098,7 @@ export default function VendorAnalyticsPage() {
                   <td className="px-4 py-3 text-right text-red-500">{totals.noShow}</td>
                   <td className="px-4 py-3 text-right text-red-600">{pct(totals.noShowRate)}</td>
                   <td className="px-4 py-3 text-right text-rose-600">{totals.droppedOff}</td>
+                  <td className="px-4 py-3 text-right text-orange-600">{totals.overdueFeedback}</td>
                 </tr>
               </tfoot>
             </table>
