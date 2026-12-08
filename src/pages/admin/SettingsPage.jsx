@@ -592,12 +592,13 @@ export default function SettingsPage() {
 
   // ── Pay Rates handlers ─────────────────────────────────────────────────────
   // A rate is never edited in place — this always adds a NEW revision (see
-  // the PayRate type's own comment), effective from today by default, even
-  // when a current one already exists for this exact cell — UNLESS data
-  // itself carries an explicit effectiveFrom (PayRatesTab.jsx's RateCell
-  // offers this only for a cell with no existing rate yet, to backdate a
-  // first-time entry so it can still price a month that's already passed —
-  // activeRateAsOf never applies a rate retroactively on its own). Updates
+  // the PayRate type's own comment), effective from today, even when a
+  // current one already exists for this exact cell. A row that needs to
+  // cover an already-passed month (entered for the first time after that
+  // month ended — activeRateAsOf never applies a rate retroactively on its
+  // own) gets backdated separately, after the fact, via handleBackdateRow
+  // below — not at entry time, so entering a rate stays a single plain
+  // amount with nothing else to think about in the common case. Updates
   // local state directly from the just-written data instead of a full
   // refetchPayRates() round trip — two cells saved close together (e.g. a
   // 90-min Program split's two groups entered back to back) used to race:
@@ -605,7 +606,7 @@ export default function SettingsPage() {
   // could overwrite the other's just-added rate with a snapshot read before
   // it existed, making it vanish from the screen despite having saved fine.
   const handleAddPayRate = async (data) => {
-    const effectiveFrom = data.effectiveFrom || new Date().toISOString().slice(0, 10);
+    const effectiveFrom = new Date().toISOString().slice(0, 10);
     const id = await addPayRateRevision(data, currentUser.uid);
     const newRate = {
       id, ...data,
