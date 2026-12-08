@@ -58,7 +58,16 @@ export function RowHistoryButton({ payRates, duration, groupLabel, groupIds, out
                       );
                     })}
                     <td className="text-left px-2 py-1 whitespace-nowrap text-gray-500">
-                      {p.to ? `${p.from} – ${p.to}` : `${p.from} – ongoing`}
+                      {p.to
+                        ? `${p.from} – ${p.to}`
+                        // The current/only period's own start date isn't
+                        // meaningful yet when it's the ONLY period (nothing's
+                        // ever been revised — just says when this row was
+                        // first entered, not a real change) — "Ongoing" alone
+                        // reads better. Once a real revision exists (a 2nd
+                        // period), this one's start date IS the meaningful
+                        // "effective since" a genuine change happened.
+                        : (periods.length > 1 ? `${p.from} – ongoing` : "Ongoing")}
                     </td>
                   </tr>
                 ))}
