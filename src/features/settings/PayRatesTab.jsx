@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { IndianRupee, Plus, Building2, ChevronDown, X, History } from "lucide-react";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { PAY_RATE_OUTCOMES } from "../../types";
-import { resolveCurrentPayRates, buildRowHistory } from "../../utils/payRateHistory";
+import { resolveCurrentPayRates, buildRowHistory, defaultRateEffectiveFrom } from "../../utils/payRateHistory";
 
 
 // The two most common durations shown by default — never a hard limit,
@@ -19,12 +19,15 @@ const DEFAULT_DURATIONS = [60, 90];
 // entry that didn't happen.
 export function RowHistoryButton({ payRates, duration, groupLabel, groupIds, outcomes, interviewerId, onBackdate }) {
   const [open, setOpen] = useState(false);
-  const [backdating, setBackdating] = useState(false);
   const [anchorRef, style] = usePopoverPlacement(open);
   const periods = buildRowHistory(payRates, duration, groupIds, outcomes, interviewerId);
   if (!periods.length) return null;
   const isOnlyPeriod = periods.length === 1;
   const rowRateIds = isOnlyPeriod ? Object.values(periods[0].valuesByOutcome).filter(Boolean).map(r => r.id) : [];
+  const defaultEffectiveFrom = defaultRateEffectiveFrom();
+  // Already as far back as the default covers (either entered that way to
+  // begin with, or already backdated once) — nothing left to fix here.
+  const needsBackdate = isOnlyPeriod && periods[0].from > defaultEffectiveFrom;
   return (
     <>
       <button ref={anchorRef} onClick={() => setOpen(o => !o)} title="Full pricing history for this row"
@@ -63,30 +66,26 @@ export function RowHistoryButton({ payRates, duration, groupLabel, groupIds, out
                     <td className="text-left px-2 py-1 whitespace-nowrap text-gray-500">
                       {p.to ? (
                         `${p.from} – ${p.to}`
-                      ) : isOnlyPeriod && onBackdate ? (
-                        backdating ? (
-                          <input type="date" autoFocus defaultValue={p.from} title="Backdate — this row has never actually been revised yet"
-                            onBlur={() => setBackdating(false)}
-                            onChange={e => { if (e.target.value) onBackdate(rowRateIds, e.target.value); setBackdating(false); }}
-                            className="text-[11px] text-gray-500 border-b border-dashed border-gray-300 focus:outline-none focus:border-brand-400 bg-transparent" />
-                        ) : (
-                          // The current/only period just says "Ongoing" —
-                          // its own start date isn't meaningful yet when
-                          // nothing's ever been revised (just says when this
-                          // row was first typed in, not a real change).
-                          // Clicking it is the one exception to "never edit
-                          // a rate in place" (see updatePayRatesEffectiveFrom's
-                          // own comment): lets an admin backdate a rate they
-                          // already entered (e.g. defaulted to today before
-                          // this control existed) without deleting and
-                          // re-typing it. Once a real revision exists (a 2nd
-                          // period), this disappears — that start date
-                          // becomes real history instead.
-                          <button onClick={() => setBackdating(true)} title="Click to backdate — this row has never actually been revised yet"
-                            className="underline decoration-dashed decoration-gray-300 underline-offset-2 hover:text-brand-600 hover:decoration-brand-400">
-                            Ongoing
-                          </button>
-                        )
+                      ) : needsBackdate && onBackdate ? (
+                        // The current/only period just says "Ongoing" — its
+                        // own start date isn't meaningful yet when nothing's
+                        // ever been revised (just says when this row was
+                        // first typed in, not a real change). One click
+                        // backdates it to the SAME default a brand-new entry
+                        // already gets (defaultRateEffectiveFrom) — no date
+                        // to pick, nothing to get wrong — the one exception
+                        // to "never edit a rate in place" (see
+                        // updatePayRatesEffectiveFrom's own comment). Once a
+                        // real revision exists (a 2nd period), this
+                        // disappears — that start date becomes real history
+                        // instead.
+                        <button onClick={() => onBackdate(rowRateIds, defaultEffectiveFrom)}
+                          title={`Backdate to ${defaultEffectiveFrom} — this row has never actually been revised yet`}
+                          className="underline decoration-dashed decoration-gray-300 underline-offset-2 hover:text-brand-600 hover:decoration-brand-400">
+                          Ongoing (click to backdate)
+                        </button>
+                      ) : isOnlyPeriod ? (
+                        "Ongoing"
                       ) : (
                         `${p.from} – ongoing`
                       )}
@@ -509,6 +508,14 @@ function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handle
       ...(percentOfCompleted != null ? { percentOfCompleted } : {}),
       ...(isInvoiced ? {} : { interviewerId: panelist.id, interviewerName: panelist.displayName || panelist.email || "—" }),
       ...(group ? { programIds: group.map(p => p.id), programNames: group.map(p => p.name) } : {}),
+      // A brand-new cell (nothing to protect yet) defaults further back
+      // than today, so it can price interviews already scheduled earlier
+      // this cycle without the admin having to backdate it by hand. A
+      // REVISION of an already-priced cell still defaults to today, same
+      // as always (handleAddPayRate) — that's the "never reaches back and
+      // reprices already-worked interviews" guarantee, which only matters
+      // once a real rate already exists to protect.
+      ...(existingRate ? {} : { effectiveFrom: defaultRateEffectiveFrom() }),
     });
   };
 

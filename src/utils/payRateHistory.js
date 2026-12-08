@@ -13,6 +13,20 @@ export function rateKeyFor(vendorId, interviewerId, duration, outcome, programId
   return `${vendorId}|${interviewerId || ""}|${progKey}|${duration}|${outcome}`;
 }
 
+// A brand-new rate's own default effectiveFrom — the most recent October
+// 1st that isn't in the future (so it rolls forward every year instead of
+// going stale as a hardcoded date would) — not "today", so a rate entered
+// for the first time can still price interviews already scheduled earlier
+// this invoicing cycle without the admin having to think about backdating
+// at all. Also offered as a single click ("Backdate to Oct 1, YYYY") on an
+// already-entered, never-revised row that still defaulted to today before
+// this existed — see RowHistoryButton (PayRatesTab.jsx) and
+// handleAddPayRate (SettingsPage.jsx), its only two callers.
+export function defaultRateEffectiveFrom(today = new Date()) {
+  const year = today.getMonth() >= 9 ? today.getFullYear() : today.getFullYear() - 1;
+  return `${year}-10-01`;
+}
+
 // One rate per rateKey: whichever revision has the latest effectiveFrom
 // that's still <= asOfDate (defaults to today) — "what a cell currently
 // shows" everywhere it's displayed, never a specific invoice's own math
