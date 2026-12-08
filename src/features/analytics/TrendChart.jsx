@@ -91,13 +91,17 @@ export function SeriesTrendChart({ data }) {
             <Tooltip content={<ChartTooltip />} cursor={{ fill: "#f9fafb" }} />
             {/* Legend always present for >=2 series — identity is never
                color-alone. Rect-shaped keys mirror the bar mark itself.
-               Recharts' own auto-built legend payload doesn't reliably
-               preserve the Bars' declared render order (it was coming out
-               alphabetical by dataKey) — passing an explicit payload here
-               pins the legend to CATEGORY_KEYS, the exact same order the
-               bars themselves render in within each cluster, left to right. */}
+               Recharts' <Legend> defaults itemSorter to "value", which
+               alphabetizes the payload AFTER it's built — that's what was
+               re-ordering it to Cancelled/Completed/No-Show/Rescheduled
+               regardless of the explicit payload below. itemSorter={null}
+               (not just omitting the prop — defaultProps only yields to
+               undefined) is what actually turns the sort off, so the
+               payload's own CATEGORY_KEYS order — the exact order the bars
+               render in within each cluster — is what's finally shown. */}
             <Legend
               payload={CATEGORY_KEYS.map(key => ({ value: key, type: "rect", color: CATEGORY_COLORS[key] }))}
+              itemSorter={null}
               formatter={(value) => <span className="text-xs font-semibold text-gray-600">{CATEGORY_LABELS[value] || value}</span>}
               iconType="rect" iconSize={10}
             />
