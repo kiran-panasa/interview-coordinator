@@ -16,7 +16,7 @@ import { exportFeedbackToExcel } from "../../utils/feedbackExport";
 import { sendInviteConfirmationEmails } from "../../utils/inviteEmails";
 import { scheduleInterviewMeet, refreshMeetLink, correctInterviewStatus, getInterviewsForCandidateTemplate } from "../../api/interviews";
 import { subscribeToFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
-import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
+import { isFeedbackOverdue, isFeedbackLate } from "../../utils/feedbackDeadline";
 import { buildFeedbackFromCSV } from "../../services/import.service";
 import { useAuth } from "../../AuthContext";
 import {
@@ -2656,6 +2656,17 @@ export default function InterviewsPage() {
                   {isFeedbackOverdue(iv, feedbackDeadlineSettings) && (
                     <p className="text-[11px] text-red-600 mt-1 font-bold">
                       Feedback Overdue
+                    </p>
+                  )}
+                  {/* Feedback WAS submitted, just after its own deadline —
+                     distinct from Feedback Overdue above (still unsubmitted).
+                     What this actually pays (the "Completed (Late Feedback)"
+                     outcome in Settings → Pay Rates) already accounts for
+                     this; this is just the visible sign an admin can see it
+                     without opening the interview's own history. */}
+                  {isFeedbackLate(iv, feedbackDeadlineSettings) && (
+                    <p className="text-[11px] text-amber-600 mt-1 font-bold" title="Feedback was submitted after its own deadline — priced as Completed (Late Feedback) in Pay Rates.">
+                      Feedback Submitted Late
                     </p>
                   )}
                   {(iv.status === "completed" || iv.status === "partially_completed") && iv.resumedFromPartial && (
