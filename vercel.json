@@ -11,6 +11,7 @@
     { "source": "/api/sso/profile/resume",    "destination": "/api/sso-handler?route=profile/resume" },
     { "source": "/api/sso/interviews/self-book-start", "destination": "/api/sso-handler?route=interviews/self-book-start" },
     { "source": "/api/sso/interviews/self-book", "destination": "/api/sso-handler?route=interviews/self-book" },
+    { "source": "/api/push-edge-result",      "destination": "/api/sync/edge-results" },
     {
       "source": "/(.*)",
       "destination": "/index.html"
