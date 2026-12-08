@@ -1,6 +1,7 @@
 import { generateCandidateReport } from "./claudeReport.js";
 import { generatePanelistAudit } from "./panelistAuditReport.js";
 import { resolveRubricText } from "./panelistAuditRubrics.js";
+import { touchAndPushEdgeResult } from "./edgeResults.js";
 
 // Up to this many of a panelist's own past audits, most recent first, used
 // so Claude can catch a REPEATED issue and escalate it a severity level
@@ -117,6 +118,9 @@ export async function runAiReportSweep(db, { appsScriptUrl, appsScriptSecret, lo
   // was impossible to debug from the UI alone (see the "Unknown action"
   // Apps Script gap this surfaced originally).
   const errors = [];
+  // Interviews whose transcript link this run found — handed to the Edge
+  // results push after the loop (Edge 2.0 interviews only; see below).
+  const transcriptFoundIds = [];
   targetLoop:
   for (const iv of targets) {
     const update = {};
@@ -131,6 +135,7 @@ export async function runAiReportSweep(db, { appsScriptUrl, appsScriptSecret, lo
         if (r?.status === "ready" && r.transcriptUrl) {
           transcriptUrl = r.transcriptUrl;
           update.transcriptUrl = transcriptUrl;
+          transcriptFoundIds.push(iv.id);
         }
       }
       if (!transcriptUrl) { noTranscript++; continue; }
@@ -192,6 +197,13 @@ export async function runAiReportSweep(db, { appsScriptUrl, appsScriptSecret, lo
         await db.collection("interviews").doc(iv.id).update(update).catch(() => {});
       }
     }
+  }
+
+  // Edge results integration — runs after everything above is saved and
+  // changes nothing above. touchAndPushEdgeResult ignores every non-Edge
+  // interview (Academy included) without writing to it.
+  for (const id of transcriptFoundIds) {
+    await touchAndPushEdgeResult(db, id).catch(e => console.error("Edge push after transcript failed:", id, e?.message || e));
   }
 
   return {
