@@ -9,9 +9,11 @@ import {
 // No-Show) all clear both the CVD and normal-vision floors in light AND
 // dark-simulated rendering. Never reorder or swap these per-filter — the
 // whole point of a fixed categorical order is that a series' color never
-// changes meaning depending on what else is on screen.
+// changes meaning depending on what else is on screen. Completed is green
+// and No-Show is red deliberately (real-world good/bad semantics, not an
+// arbitrary categorical hue) — re-validated as a set after that swap.
 export const CATEGORY_COLORS = {
-  completed:   "#257de0", // blue
+  completed:   "#059669", // green
   cancelled:   "#f2a600", // yellow
   rescheduled: "#6a4ce2", // violet
   noShow:      "#ec4647", // red
@@ -88,13 +90,21 @@ export function SeriesTrendChart({ data }) {
                crosshair needed). */}
             <Tooltip content={<ChartTooltip />} cursor={{ fill: "#f9fafb" }} />
             {/* Legend always present for >=2 series — identity is never
-               color-alone. Rect-shaped keys mirror the bar mark itself. */}
+               color-alone. Rect-shaped keys mirror the bar mark itself.
+               Recharts' own auto-built legend payload doesn't reliably
+               preserve the Bars' declared render order (it was coming out
+               alphabetical by dataKey) — passing an explicit payload here
+               pins the legend to CATEGORY_KEYS, the exact same order the
+               bars themselves render in within each cluster, left to right. */}
             <Legend
+              payload={CATEGORY_KEYS.map(key => ({ value: key, type: "rect", color: CATEGORY_COLORS[key] }))}
               formatter={(value) => <span className="text-xs font-semibold text-gray-600">{CATEGORY_LABELS[value] || value}</span>}
               iconType="rect" iconSize={10}
             />
             {CATEGORY_KEYS.map(key => (
-              <Bar key={key} dataKey={key} name={key} fill={CATEGORY_COLORS[key]} radius={[3, 3, 0, 0]} maxBarSize={28} />
+              <Bar key={key} dataKey={key} name={key} fill={CATEGORY_COLORS[key]} radius={[3, 3, 0, 0]} maxBarSize={28}>
+                <LabelList dataKey={key} position="top" style={{ fontSize: 10, fontWeight: 700, fill: "#374151" }} />
+              </Bar>
             ))}
           </BarChart>
         </ResponsiveContainer>
