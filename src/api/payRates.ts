@@ -65,6 +65,21 @@ export async function deletePayRateRevision(id: string): Promise<void> {
   await deleteDoc(doc(db, "payRates", id));
 }
 
+// The one deliberate exception to "a rate is never edited in place" (see
+// PayRate's own comment in types.ts): correcting a row's effectiveFrom
+// AFTER the fact, but ONLY while it's still that row's one and only
+// period — i.e. nothing has ever actually been revised yet, so there's no
+// real "this changed on date X" history to protect. Lets an admin backdate
+// a rate they already typed in (defaulting to "today", before this had a
+// way to set it) so it can still price an already-elapsed month, without
+// having to delete and re-enter it. See PayRatesTab.jsx's RowHistoryButton,
+// the only caller — it only offers this while periods.length === 1.
+export async function updatePayRatesEffectiveFrom(ids: string[], effectiveFrom: string): Promise<void> {
+  const batch = writeBatch(db);
+  ids.forEach(id => batch.update(doc(db, "payRates", id), { effectiveFrom }));
+  await batch.commit();
+}
+
 // One-time data repair for a since-fixed bug: addPayRateRevision used to
 // compute rateKey WITHOUT programIds, so two different program groups for
 // the same vendor/interviewer/duration/outcome (e.g. a 60 min Academy rate

@@ -17,11 +17,13 @@ const DEFAULT_DURATIONS = [60, 90];
 // with nothing ever revised shows exactly one line ("today — ongoing");
 // this only grows once an amount actually changes, never shows a "revised"
 // entry that didn't happen.
-export function RowHistoryButton({ payRates, duration, groupLabel, groupIds, outcomes, interviewerId }) {
+export function RowHistoryButton({ payRates, duration, groupLabel, groupIds, outcomes, interviewerId, onBackdate }) {
   const [open, setOpen] = useState(false);
   const [anchorRef, style] = usePopoverPlacement(open);
   const periods = buildRowHistory(payRates, duration, groupIds, outcomes, interviewerId);
   if (!periods.length) return null;
+  const isOnlyPeriod = periods.length === 1;
+  const rowRateIds = isOnlyPeriod ? Object.values(periods[0].valuesByOutcome).filter(Boolean).map(r => r.id) : [];
   return (
     <>
       <button ref={anchorRef} onClick={() => setOpen(o => !o)} title="Full pricing history for this row"
@@ -58,16 +60,26 @@ export function RowHistoryButton({ payRates, duration, groupLabel, groupIds, out
                       );
                     })}
                     <td className="text-left px-2 py-1 whitespace-nowrap text-gray-500">
-                      {p.to
-                        ? `${p.from} – ${p.to}`
+                      {p.to ? (
+                        `${p.from} – ${p.to}`
+                      ) : isOnlyPeriod && onBackdate ? (
                         // The current/only period's own start date isn't
-                        // meaningful yet when it's the ONLY period (nothing's
-                        // ever been revised — just says when this row was
-                        // first entered, not a real change) — "Ongoing" alone
-                        // reads better. Once a real revision exists (a 2nd
-                        // period), this one's start date IS the meaningful
-                        // "effective since" a genuine change happened.
-                        : (periods.length > 1 ? `${p.from} – ongoing` : "Ongoing")}
+                        // meaningful yet when nothing's ever been revised —
+                        // just says when this row was first typed in, not a
+                        // real change — so it's editable in place (the one
+                        // exception to "never edit a rate in place", see
+                        // updatePayRatesEffectiveFrom's own comment): lets an
+                        // admin backdate a rate they already entered (e.g.
+                        // defaulted to "today" before this control existed)
+                        // without deleting and re-typing it. Once a real
+                        // revision exists (a 2nd period), this disappears —
+                        // that start date becomes real history instead.
+                        <input type="date" defaultValue={p.from} title="Backdate — this row has never actually been revised yet"
+                          onChange={e => e.target.value && onBackdate(rowRateIds, e.target.value)}
+                          className="text-[11px] text-gray-500 border-b border-dashed border-gray-300 focus:outline-none focus:border-brand-400 bg-transparent" />
+                      ) : (
+                        `${p.from} – ongoing`
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -269,7 +281,7 @@ function AddProgramGroupMenu({ options, onAdd, small }) {
 // FULL revision history (every past and present amount) — the grid itself
 // only ever displays/edits the CURRENT one per cell (resolveCurrentPayRates),
 // using the rest purely for each cell's own history list.
-function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsertCell, deleteRateKey }) {
+function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsertCell, deleteRateKey, onBackdate }) {
   const currentRates = resolveCurrentPayRates(rates);
   const existingDurations = [...new Set(currentRates.map(r => r.duration))];
   const existingOutcomes = [...new Set(currentRates.map(r => r.outcome))];
@@ -464,7 +476,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
                 <td className="px-3 py-1.5 text-center">
                   <RowHistoryButton payRates={rates} duration={duration}
                     groupLabel={group ? group.map(p => p.name).join(", ") : null}
-                    groupIds={groupIds} outcomes={outcomes} interviewerId={interviewerId} />
+                    groupIds={groupIds} outcomes={outcomes} interviewerId={interviewerId} onBackdate={onBackdate} />
                 </td>
               </tr>
             );
@@ -489,7 +501,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
   );
 }
 
-function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handleDeletePayRateKey, delay }) {
+function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handleDeletePayRateKey, handleBackdateRow, delay }) {
   const isInvoiced = v.billingType === "invoiced";
 
   // Curried per scope (the flat vendor-level rate, or one specific
@@ -525,7 +537,7 @@ function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handle
       </div>
       {isInvoiced ? (
         <SingleScopeGrid vendorId={v.id} interviewerId={null} rates={rates} allPrograms={allPrograms}
-          onUpsertCell={upsertCellFor(null)} deleteRateKey={handleDeletePayRateKey} />
+          onUpsertCell={upsertCellFor(null)} deleteRateKey={handleDeletePayRateKey} onBackdate={handleBackdateRow} />
       ) : panelists.length === 0 ? (
         <p className="text-xs text-gray-400">No active interviewers here yet.</p>
       ) : (
@@ -541,6 +553,7 @@ function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handle
                 allPrograms={allPrograms}
                 onUpsertCell={upsertCellFor(p)}
                 deleteRateKey={handleDeletePayRateKey}
+                onBackdate={handleBackdateRow}
               />
             </div>
           ))}
@@ -639,7 +652,7 @@ function DefaultPercentagesCard({ defaults, onChange }) {
 // panelist's own Duration/Outcome choices should affect another's.
 export default function PayRatesTab({
   payRates, vendors, users, allPrograms, payRateDefaults, handleSetPayRateDefaultPercentage,
-  handleAddPayRate, handleDeletePayRateKey,
+  handleAddPayRate, handleDeletePayRateKey, handleBackdateRow,
 }) {
   return (
     <div className="space-y-5">
@@ -666,6 +679,7 @@ export default function PayRatesTab({
           return (
             <VendorCard key={v.id} v={v} rates={rates} panelists={panelists} allPrograms={allPrograms}
               handleAddPayRate={handleAddPayRate} handleDeletePayRateKey={handleDeletePayRateKey}
+              handleBackdateRow={handleBackdateRow}
               delay={i * 0.03}
             />
           );

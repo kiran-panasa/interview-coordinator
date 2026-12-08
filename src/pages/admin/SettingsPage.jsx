@@ -26,7 +26,7 @@ import {
   getPrograms, createProgram, updateProgram, deleteProgram,
   getTemplates, updateTemplate, getCandidates, updateCandidate,
   getBlockedDates, createBlockedDate, updateBlockedDate, deleteBlockedDate,
-  subscribeToPayRates, repairPayRateKeys, addPayRateRevision, deletePayRateKey,
+  subscribeToPayRates, repairPayRateKeys, addPayRateRevision, deletePayRateKey, updatePayRatesEffectiveFrom,
   getPayRateDefaultPercentages, setPayRateDefaultPercentage,
 } from "../../api/firestore";
 import { rateKeyFor, resolveCurrentPayRates } from "../../utils/payRateHistory";
@@ -693,6 +693,15 @@ export default function SettingsPage() {
     setPayRates(cur => cur.filter(r => r.rateKey !== rateKey));
   };
 
+  // Backdating a row that's never actually been revised (see
+  // updatePayRatesEffectiveFrom's own comment on why that's the one
+  // allowed in-place edit) — ids are every outcome's own rate doc for that
+  // one row, all moved to the same corrected date together.
+  const handleBackdateRow = async (ids, effectiveFrom) => {
+    await updatePayRatesEffectiveFrom(ids, effectiveFrom);
+    setPayRates(cur => cur.map(r => ids.includes(r.id) ? { ...r, effectiveFrom } : r));
+  };
+
   const openManageVendorMembers = (v) => {
     setManagingVendor(v);
     setVendorMemberIds(new Set(users.filter(u => u.vendorId === v.id).map(u => u.id)));
@@ -952,6 +961,7 @@ export default function SettingsPage() {
           payRateDefaults={payRateDefaults} handleSetPayRateDefaultPercentage={handleSetPayRateDefaultPercentage}
           handleAddPayRate={handleAddPayRate}
           handleDeletePayRateKey={handleDeletePayRateKey}
+          handleBackdateRow={handleBackdateRow}
         />
       )}
 
