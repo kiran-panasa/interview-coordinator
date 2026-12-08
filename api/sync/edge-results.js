@@ -1,11 +1,21 @@
 import { getDb } from "../_lib/firebaseAdmin.js";
-import { EDGE_PROGRAM_NAME, buildEdgeResult, checkEdgeResultsAuth, resolveEdgeProgram } from "../_lib/edgeResults.js";
+import { getAuth } from "firebase-admin/auth";
+import {
+  EDGE_PROGRAM_NAME, buildEdgeResult, checkEdgeResultsAuth, resolveEdgeProgram,
+  pushEdgeResult, safeEqual, touchAndPushEdgeResult,
+} from "../_lib/edgeResults.js";
 
 // Pull side of the Edge results integration — what the Edge portal's own
 // "Sync results" button calls (from Edge's BACKEND, which holds the token).
 // Returns the same per-interview object the automatic push sends (see
 // api/_lib/edgeResults.js), for Edge 2.0 interviews only, in every status.
-// See README-edge.md for the full contract.
+// See README-edge-results.md for the full contract.
+//
+// ONE serverless function serves both Edge directions — the Hobby plan caps
+// a deployment at 12 functions, so the push endpoint lives here too:
+//   GET  /api/sync/edge-results  → manual sync (Edge's Sync button)
+//   POST /api/push-edge-result   → automatic push trigger (rewritten here in
+//                                  vercel.json; see handlePush below)
 
 const BATCH_SIZE = 200;
 const MAX_BATCHES = 10;
@@ -45,7 +55,54 @@ async function fillMissingUids(db, docs) {
   });
 }
 
+// Automatic push trigger. Called by our own frontend after any status,
+// feedback or recording/transcript change (pushToEdgeIfApplicable in
+// src/api/interviews.ts), and by the Apps Script after it saves a
+// recording/transcript link. Only an interview id comes in; the result is
+// read server-side and non-Edge interviews are skipped.
+// Auth: EITHER "Authorization: Bearer <Firebase ID token>" (frontend) OR
+//       "x-internal-secret: <EDGE_PUSH_INTERNAL_SECRET>" (Apps Script, which
+//       also stamps updatedAt so the manual sync sees the new link).
+async function handlePush(req, res) {
+  // getDb() initializes the Admin app; must run before getAuth().
+  const db = getDb();
+
+  const internalSecret = req.headers["x-internal-secret"];
+  const expectedSecret = process.env.EDGE_PUSH_INTERNAL_SECRET;
+  const viaInternalSecret = !!(internalSecret && expectedSecret && safeEqual(internalSecret, expectedSecret));
+
+  if (!viaInternalSecret) {
+    const header = req.headers.authorization || "";
+    const idToken = header.startsWith("Bearer ") ? header.slice(7) : null;
+    try {
+      if (!idToken) throw new Error("missing token");
+      await getAuth().verifyIdToken(idToken);
+    } catch {
+      return res.status(401).json({ success: false, error: "unauthorized" });
+    }
+  }
+
+  const { interviewId } = req.body || {};
+  if (!interviewId || typeof interviewId !== "string") {
+    return res.status(400).json({ success: false, error: "invalid_parameter", message: "interviewId is required" });
+  }
+
+  try {
+    const outcome = viaInternalSecret
+      ? await touchAndPushEdgeResult(db, interviewId)
+      : await pushEdgeResult(db, interviewId);
+    if (outcome.notFound) return res.status(404).json({ success: false, error: "not_found" });
+    if (outcome.skipped) return res.status(200).json({ success: true, skipped: true });
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    console.error("push-edge-result error:", interviewId, err);
+    return res.status(502).json({ success: false, error: "edge_push_failed" });
+  }
+}
+
 export default async function handler(req, res) {
+  if (req.method === "POST") return handlePush(req, res);
+
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");

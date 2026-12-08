@@ -138,13 +138,14 @@ Vercel environment variables (server-only, no `VITE_` prefix):
   sends the push. Edge 2.0 = the interview's template is assigned to the
   "Edge 2.0" program. The DSA rating is the domain rating of the template's
   section whose name contains "DSA" ("DSA — brute to optimal").
-- `api/push-edge-result.js` — called by the IC frontend after every status,
-  feedback or recording/transcript change (`pushToEdgeIfApplicable` in
-  `src/api/interviews.ts`).
+- `POST /api/push-edge-result` — called by the IC frontend after every
+  status, feedback or recording/transcript change (`pushToEdgeIfApplicable`
+  in `src/api/interviews.ts`). Served by `api/sync/edge-results.js` via a
+  rewrite in `vercel.json` (the Hobby plan allows only 12 functions).
 - `api/_lib/aiReportSweep.js` — pushes when the sweep finds a transcript.
 - Apps Script recording sweep — after saving a recording link, calls
   `POST /api/push-edge-result` with `x-internal-secret:
   <EDGE_PUSH_INTERNAL_SECRET>` and `{ "interviewId": "..." }`.
 - Nothing Academy uses (its push, its sync endpoint, its auth) is changed.
-- `api/sync/edge-results.js` — the manual sync endpoint (own token check,
-  not the Academy one).
+- `api/sync/edge-results.js` — the manual sync endpoint (GET, own token
+  check, not the Academy one) and the push trigger (POST).

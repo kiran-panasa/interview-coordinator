@@ -526,7 +526,7 @@ async function pushToAcademyIfApplicable(interviewId: string) {
 }
 
 // Automatic Edge results sync: sends this interview's CURRENT result to the
-// Edge portal (see api/push-edge-result.js). Called after every write that
+// Edge portal (POST /api/push-edge-result, served by api/sync/edge-results.js). Called after every write that
 // can change what Edge shows — status, feedback, recording/transcript link.
 // Fire-and-forget: the server decides whether it's an Edge 2.0 interview
 // (others are skipped), and a missed push is recovered by Edge's own
