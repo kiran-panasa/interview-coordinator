@@ -42,6 +42,7 @@ const InterviewDetail      = lazy(() => import("./pages/interviewer/InterviewDet
 const InterviewQuestions   = lazy(() => import("./pages/interviewer/InterviewQuestions"));
 const AvailabilityPage     = lazy(() => import("./pages/interviewer/AvailabilityPage"));
 const InterviewerLeaderboardPage = lazy(() => import("./pages/interviewer/LeaderboardPage"));
+const MyInvoicesPage       = lazy(() => import("./pages/interviewer/MyInvoicesPage"));
 const ProfilePage          = lazy(() => import("./pages/interviewer/ProfilePage"));
 const NotificationsPage    = lazy(() => import("./pages/interviewer/NotificationsPage"));
 const InterviewerAboutPage = lazy(() => import("./pages/interviewer/AboutPage"));
@@ -181,6 +182,7 @@ function AppRoutes() {
           <Route path="interviews/:id/questions" element={<InterviewQuestions />} />
           <Route path="availability" element={<AvailabilityPage />} />
           <Route path="leaderboard"    element={<InterviewerLeaderboardPage />} />
+          <Route path="invoices"       element={<MyInvoicesPage />} />
           <Route path="profile"        element={<ProfilePage />} />
           <Route path="notifications"  element={<NotificationsPage />} />
           <Route path="about"          element={<InterviewerAboutPage />} />

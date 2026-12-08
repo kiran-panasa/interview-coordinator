@@ -5,10 +5,11 @@ import { useAuth } from "../AuthContext";
 import { useEffect, useState } from "react";
 import { useUnreadUserNotifications } from "../hooks/subscriptions";
 import { checkAndSendFeedbackNudges } from "../services/nudge.service";
+import { useVendors } from "../hooks/queries";
 import ErrorBoundary from "./ErrorBoundary";
 import { ROLE_LABELS } from "../constants/roles";
 import {
-  LayoutDashboard, CalendarClock, CalendarDays, Clock3, Bell, UserCircle, Info, LogOut, UserCog2, Building2, Trophy, Menu, X,
+  LayoutDashboard, CalendarClock, CalendarDays, Clock3, Bell, UserCircle, Info, LogOut, UserCog2, Building2, Trophy, IndianRupee, Menu, X,
 } from "lucide-react";
 
 const NAV = [
@@ -18,22 +19,35 @@ const NAV = [
   { to: "/interviewer/availability",    label: "My Availability", icon: Clock3 },
   { to: "/interviewer/notifications",   label: "Notifications",   icon: Bell, badge: true },
   { to: "/interviewer/leaderboard",     label: "Leaderboard",     icon: Trophy },
+];
+const TAIL_NAV = [
   { to: "/interviewer/profile",         label: "My Profile",      icon: UserCircle },
   { to: "/interviewer/about",           label: "About",           icon: Info },
 ];
 
 const VENDOR_NAV = { to: "/vendor/dashboard", label: "Vendor View", icon: Building2 };
+const INVOICE_NAV = { to: "/interviewer/invoices", label: "My Invoices", icon: IndianRupee };
 
 export default function InterviewerLayout() {
   const { currentUser, userProfile } = useAuth();
   const navigate = useNavigate();
+  const { data: vendors = [] } = useVendors();
   const role = userProfile?.role || "interviewer";
   // Sidebar is a fixed 240px column, fine on desktop but it was permanently
   // eating most of a phone screen's width — below md it's now an off-canvas
   // drawer, toggled by the hamburger in the mobile top bar below.
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // Only shown for a panelist who actually invoices THEMSELVES — an
+  // "individual"-billingType vendor's panelist, or one with no vendor at
+  // all. A panelist under an "invoiced" vendor is paid via that vendor's
+  // own single lump-sum invoice instead (see VendorDashboardPage.jsx's
+  // INVOICE_NAV_ITEM comment) and never has an individual one of their own.
+  const vendorBillingType = userProfile?.vendorId ? vendors.find(v => v.id === userProfile.vendorId)?.billingType : null;
+  const showsOwnInvoice = vendorBillingType !== "invoiced";
   const nav = [
     ...NAV,
+    ...(showsOwnInvoice ? [INVOICE_NAV] : []),
+    ...TAIL_NAV,
     // Additive — appended whenever this interviewer is ALSO a vendor's
     // contact (see setVendorContact in SettingsPage.jsx), on top of their
     // normal interviewer nav, not instead of it.
