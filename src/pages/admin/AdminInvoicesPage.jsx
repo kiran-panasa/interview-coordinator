@@ -78,8 +78,8 @@ export default function AdminInvoicesPage() {
     const groups = vendors
       .filter(v => v.billingType !== "invoiced")
       .map(v => ({ id: v.id, name: v.name,
-        panelists: users.filter(u => u.vendorId === v.id && (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active") }));
-    const noVendorPanelists = users.filter(u => !u.vendorId && (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active");
+        panelists: users.filter(u => u.vendorId === v.id && u.role === "interviewer" && u.status === "active") }));
+    const noVendorPanelists = users.filter(u => !u.vendorId && u.role === "interviewer" && u.status === "active");
     groups.push({ id: NO_VENDOR_ID, name: "No Vendor", panelists: noVendorPanelists });
     return groups.filter(g => g.panelists.length > 0);
   }, [vendors, users]);

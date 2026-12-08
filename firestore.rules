@@ -21,7 +21,7 @@ service cloud.firestore {
     }
     function isPrivilegedRole() {
       return callerHasProfile()
-        && callerProfile().role in ["admin", "interviewer", "interviewer_content", "content_team"];
+        && callerProfile().role in ["admin", "interviewer", "content_team"];
     }
     function myVendorContactFor() {
       return callerHasProfile() ? callerProfile().vendorContactFor : null;

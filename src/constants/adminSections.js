@@ -11,17 +11,17 @@ export const ALL_NAV = [
   { to: "/admin/dashboard",    label: "Dashboard",           roles: ["admin"],                                        icon: LayoutDashboard },
   { to: "/admin/candidates",   label: "Candidates",          roles: ["admin"],                                        icon: Users },
   { to: "/admin/interviewers", label: "Interviewers",        roles: ["admin"],                                        icon: UserCog },
-  { to: "/admin/templates",    label: "Interview Templates", roles: ["admin", "content_team", "interviewer_content"], icon: FileText },
+  { to: "/admin/templates",    label: "Interview Templates", roles: ["admin", "content_team"],                        icon: FileText },
   { to: "/admin/inbound",      label: "Inbound",             roles: ["admin"],                                        icon: Inbox },
   { to: "/admin/nudge",        label: "Nudge",               roles: ["admin"],                                        icon: Bell },
   { to: "/admin/interviews",   label: "Interviews",          roles: ["admin"],                                        icon: CalendarClock },
-  { to: "/admin/questions",    label: "Question Bank",       roles: ["admin", "content_team", "interviewer_content"], icon: HelpCircle },
+  { to: "/admin/questions",    label: "Question Bank",       roles: ["admin", "content_team"],                        icon: HelpCircle },
   { to: "/admin/interviewer-stats", label: "Interviewer Statistics", roles: ["admin"],                                 icon: BarChart3 },
   { to: "/admin/vendor-analytics",  label: "Analytics",              roles: ["admin"],                                 icon: PieChart },
   { to: "/admin/vendor-directory",  label: "Vendor Dashboards",      roles: ["admin"],                                 icon: Building2 },
   { to: "/admin/invoices",          label: "Invoices",               roles: ["admin"],                                 icon: IndianRupee },
   { to: "/admin/settings",     label: "Settings",            roles: ["admin"],                                        icon: Settings },
-  { to: "/admin/about",        label: "About",               roles: ["admin", "content_team", "interviewer_content"], icon: Info },
+  { to: "/admin/about",        label: "About",               roles: ["admin", "content_team"],                        icon: Info },
 ];
 
 // A nav item's own restriction key — the last path segment of its route

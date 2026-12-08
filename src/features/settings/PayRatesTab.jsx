@@ -632,7 +632,7 @@ export default function PayRatesTab({
         vendors.map((v, i) => {
           const rates = payRates.filter(r => r.vendorId === v.id);
           const panelists = users.filter(u =>
-            u.vendorId === v.id && (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active"
+            u.vendorId === v.id && u.role === "interviewer" && u.status === "active"
           );
           return (
             <VendorCard key={v.id} v={v} rates={rates} panelists={panelists} allPrograms={allPrograms}

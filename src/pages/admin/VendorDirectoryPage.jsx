@@ -51,7 +51,7 @@ export default function VendorDirectoryPage() {
     const m = new Map();
     usersAll.forEach(u => {
       if (!u.vendorId) return;
-      if ((u.role !== "interviewer" && u.role !== "interviewer_content") || u.status !== "active") return;
+      if (u.role !== "interviewer" || u.status !== "active") return;
       m.set(u.vendorId, (m.get(u.vendorId) || 0) + 1);
     });
     return m;
@@ -60,7 +60,7 @@ export default function VendorDirectoryPage() {
   // interviewers not grouped under any vendor at all, same set the
   // Interviewers page's own "No Vendor" filter surfaces.
   const noVendorCount = useMemo(() => usersAll.filter(u =>
-    (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active" && !u.vendorId
+    u.role === "interviewer" && u.status === "active" && !u.vendorId
   ).length, [usersAll]);
 
   const filteredVendors = useMemo(() => {

@@ -447,7 +447,7 @@ export default function AboutPage() {
 
         {!isContent && (
           <PageCard title="Interviewers" path="/admin/interviewers">
-            <Bullet>All users with <code>interviewer</code> or <code>interviewer_content</code> roles.</Bullet>
+            <Bullet>All users with the <code>interviewer</code> role.</Bullet>
             <Bullet>Search by name or email. View profile details including skills and assigned templates.</Bullet>
           </PageCard>
         )}
@@ -550,7 +550,6 @@ export default function AboutPage() {
                 {[
                   { role: "admin", pages: "All pages", user: "Operations manager, HR lead" },
                   { role: "content_team", pages: "Interview Templates, Question Bank", user: "Curriculum / content designer" },
-                  { role: "interviewer_content", pages: "Interviewer portal + Interview Templates + Question Bank", user: "Senior interviewer who also builds templates" },
                   { role: "interviewer", pages: "Dashboard, My Availability, My Interviews, Notifications, Profile", user: "Panelist / interviewer" },
                 ].map(r => (
                   <tr key={r.role} className="hover:bg-gray-50">

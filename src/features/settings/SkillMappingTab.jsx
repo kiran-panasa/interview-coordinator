@@ -38,7 +38,7 @@ export default function SkillMappingTab() {
 
   const vendorNameById = useMemo(() => Object.fromEntries(vendors.map(v => [v.id, v.name])), [vendors]);
   const activeInterviewers = useMemo(
-    () => users.filter(u => ["interviewer", "interviewer_content"].includes(u.role) && u.status === "active"),
+    () => users.filter(u => u.role === "interviewer" && u.status === "active"),
     [users]
   );
   const interviewerOptions = useMemo(() => activeInterviewers

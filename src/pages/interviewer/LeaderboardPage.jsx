@@ -69,7 +69,7 @@ export default function LeaderboardPage() {
   // (no #1/#2/#3, no medals) — this is a wall of everyone's effort, not a
   // ranking people can "lose".
   const rows = useMemo(() => {
-    const activeInterviewers = usersAll.filter(u => (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active");
+    const activeInterviewers = usersAll.filter(u => u.role === "interviewer" && u.status === "active");
     return activeInterviewers
       .map(ivr => ({
         interviewer: ivr,

@@ -94,7 +94,6 @@ function RootRedirect() {
   if (!userProfile || userProfile.status !== "active") return <Navigate to="/pending" replace />;
   if (userProfile.role === "admin") return <Navigate to="/admin/dashboard" replace />;
   if (userProfile.role === "content_team") return <Navigate to="/admin/templates" replace />;
-  if (userProfile.role === "interviewer_content") return <Navigate to="/interviewer/dashboard" replace />;
   // Standalone vendor-only account (no other role) — an existing
   // admin/interviewer who's ALSO a vendor contact keeps landing on their
   // normal dashboard above; this only applies to role === "vendor" itself.
@@ -116,7 +115,7 @@ function InterviewerGuard({ children }) {
   if (authLoading) return <AuthGate />;
   if (!currentUser) return <Navigate to="/login" replace />;
   if (!userProfile || userProfile.status !== "active") return <Navigate to="/pending" replace />;
-  if (userProfile.role !== "interviewer" && userProfile.role !== "interviewer_content") return <Navigate to="/admin/templates" replace />;
+  if (userProfile.role !== "interviewer") return <Navigate to="/admin/templates" replace />;
   return children;
 }
 

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
-  Users, SlidersHorizontal, Shield, BookOpen, Sparkles, User as UserIcon,
+  Users, SlidersHorizontal, Shield, BookOpen, User as UserIcon,
   CheckCircle2, Copy, Check, FileSpreadsheet, FileText, UploadCloud, CalendarOff, Search, Target, IndianRupee,
 } from "lucide-react";
 import { ADMIN_SECTIONS } from "../../constants/adminSections";
@@ -46,7 +46,6 @@ const ROLE_OPTIONS = [
   { value: "interviewer",         label: "Interviewer",           desc: "Can conduct interviews and submit evaluations" },
   { value: "admin",               label: "Admin",                 desc: "Full access — manage interviews, candidates, users" },
   { value: "content_team",        label: "Content Team",          desc: "Access to Templates page only" },
-  { value: "interviewer_content", label: "Interviewer + Content", desc: "Can conduct interviews AND access Templates" },
   { value: "vendor",              label: "Vendor",                desc: "No other access — only the Vendor Dashboard for one vendor. For an existing admin/interviewer who also needs vendor access, use the Vendor Dashboard Access column below instead of this role." },
 ];
 
@@ -54,7 +53,6 @@ const ALL_ROLES = [
   { value: "interviewer",         label: "Interviewer" },
   { value: "admin",               label: "Admin" },
   { value: "content_team",        label: "Content Team" },
-  { value: "interviewer_content", label: "Interviewer + Content" },
   { value: "vendor",              label: "Vendor" },
 ];
 
@@ -73,7 +71,6 @@ const BLANK_BLOCK = { startDate: "", endDate: "", reason: "" };
 const ROLE_GROUPS = [
   { value: "admin",               label: "Admin",                 dot: "bg-purple-400",  badge: "text-purple-700 bg-purple-50 border-purple-200" },
   { value: "interviewer",         label: "Interviewer",           dot: "bg-emerald-400", badge: "text-emerald-700 bg-emerald-50 border-emerald-200" },
-  { value: "interviewer_content", label: "Interviewer + Content", dot: "bg-teal-400",    badge: "text-teal-700 bg-teal-50 border-teal-200" },
   { value: "content_team",        label: "Content Team",          dot: "bg-blue-400",    badge: "text-blue-700 bg-blue-50 border-blue-200" },
 ];
 
@@ -81,8 +78,7 @@ export default function SettingsPage() {
   const { currentUser, userProfile } = useAuth();
   // Only the strict "admin" role can change another user's login email —
   // the broader ADMIN_ROLES set that has access to this page also includes
-  // content_team/interviewer_content, who shouldn't be able to touch Auth
-  // accounts.
+  // content_team, who shouldn't be able to touch Auth accounts.
   const canChangeEmail = userProfile?.role === "admin";
   const [searchParams] = useSearchParams();
   const sectionParam = searchParams.get("section");
@@ -842,12 +838,6 @@ export default function SettingsPage() {
         Content Team
       </span>
     );
-    if (role === "interviewer_content") return (
-      <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full">
-        <Sparkles className="w-2.5 h-2.5" />
-        Interviewer + Content
-      </span>
-    );
     return (
       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
         <UserIcon className="w-2.5 h-2.5" />
@@ -1240,7 +1230,7 @@ export default function SettingsPage() {
             {(() => {
               const q = vendorMemberSearch.trim().toLowerCase();
               const list = users
-                .filter(u => (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active")
+                .filter(u => u.role === "interviewer" && u.status === "active")
                 .filter(u => !q || (u.displayName || "").toLowerCase().includes(q) || (u.email || "").toLowerCase().includes(q))
                 .sort((a, b) => (a.displayName || a.email).localeCompare(b.displayName || b.email));
               if (list.length === 0) {

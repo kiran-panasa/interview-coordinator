@@ -64,10 +64,10 @@ export default function InterviewersPage() {
   const { data: usersAll = [], isLoading } = useUsers(needsFullList);
   const { data: counts } = useInterviewerCounts();
   const interviewers = usersAll.filter(u =>
-    (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active"
+    u.role === "interviewer" && u.status === "active"
   );
   const archivedInterviewers = usersAll.filter(u =>
-    (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "archived"
+    u.role === "interviewer" && u.status === "archived"
   );
 
   // Server-scoped "fresh 10" page, with real page-number navigation (see
@@ -84,7 +84,7 @@ export default function InterviewersPage() {
       const isIndexError = /index/i.test(err?.message || "");
       if (isIndexError && !cursor) {
         const all = await getAllUsers();
-        const scoped = all.filter(u => (u.role === "interviewer" || u.role === "interviewer_content") && u.status === status);
+        const scoped = all.filter(u => u.role === "interviewer" && u.status === status);
         return { items: scoped.slice(0, 10), cursor: null, done: true };
       }
       throw err;
@@ -163,7 +163,7 @@ export default function InterviewersPage() {
       return null;
     });
     if (!all) return;
-    const pool = all.filter(u => (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active");
+    const pool = all.filter(u => u.role === "interviewer" && u.status === "active");
     const result = parseSkillsImportCSV(skillsCsvText, pool, skills);
     setSkillsParseResult(result);
   };
@@ -486,15 +486,9 @@ export default function InterviewersPage() {
                         ]),
                       ]} />
                     </div>
-                    {u.role === "interviewer_content" ? (
-                      <span className="inline-flex items-center text-[10px] font-semibold text-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-200 px-1.5 py-0.5 rounded-full mt-1">
-                        Interviewer + Content
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center text-[10px] font-semibold text-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-200 px-1.5 py-0.5 rounded-full mt-1">
-                        Interviewer
-                      </span>
-                    )}
+                    <span className="inline-flex items-center text-[10px] font-semibold text-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-200 px-1.5 py-0.5 rounded-full mt-1">
+                      Interviewer
+                    </span>
                     {showArchived && u.archivedAt && (
                       <p className="text-[10px] text-amber-600 mt-1">
                         Archived {new Date(u.archivedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
@@ -567,15 +561,9 @@ export default function InterviewersPage() {
                       </div>
                       <div>
                         <p className="font-semibold text-gray-900 leading-tight">{u.displayName || "—"}</p>
-                        {u.role === "interviewer_content" ? (
-                          <span className="inline-flex items-center text-[10px] font-semibold text-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-200 px-1.5 py-0.5 rounded-full">
-                            Interviewer + Content
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center text-[10px] font-semibold text-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-200 px-1.5 py-0.5 rounded-full">
-                            Interviewer
-                          </span>
-                        )}
+                        <span className="inline-flex items-center text-[10px] font-semibold text-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-200 px-1.5 py-0.5 rounded-full">
+                          Interviewer
+                        </span>
                         {showArchived && u.archivedAt && (
                           <p className="text-[10px] text-amber-600 mt-0.5">
                             Archived {new Date(u.archivedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}

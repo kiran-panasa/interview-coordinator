@@ -5,7 +5,7 @@
 // An EXISTING admin/interviewer instead gets Vendor Dashboard access
 // additively via vendorContactFor below, without their own role ever
 // changing — see ROLE.VENDOR in constants/roles.js.
-export type UserRole = "admin" | "interviewer" | "interviewer_content" | "content_team" | "vendor";
+export type UserRole = "admin" | "interviewer" | "content_team" | "vendor";
 export type UserStatus = "active" | "inactive" | "pending";
 
 export interface User {

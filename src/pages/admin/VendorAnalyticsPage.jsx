@@ -348,7 +348,7 @@ export default function VendorAnalyticsPage() {
   // interview in range, so a panelist with zero interviews this week still
   // shows up as available capacity rather than silently vanishing.
   const activeInterviewers = useMemo(
-    () => usersAll.filter(u => (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active"),
+    () => usersAll.filter(u => u.role === "interviewer" && u.status === "active"),
     [usersAll]
   );
   const panelistsByVendor = useMemo(() => {
@@ -678,8 +678,8 @@ export default function VendorAnalyticsPage() {
   const hasFilters = vendorIds.length || programIds.length || templateIds.length || search || dateFilterFrom;
   const clearFilters = () => { setVendorIds([]); setProgramIds([]); setTemplateIds([]); setSearch(""); setDateFilterFrom(""); setDateFilterTo(""); };
 
-  // Only "admin" — not content_team/interviewer_content, who DO get the
-  // rest of the admin area via ADMIN_ROLES — sees this consolidated
+  // Only "admin" — not content_team, who DOES get the rest of the admin
+  // area via ADMIN_ROLES — sees this consolidated
   // cross-vendor view. Checked here, not just by hiding the sidebar link,
   // since the route itself is reachable by anyone AdminGuard lets into
   // /admin/* at all.

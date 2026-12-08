@@ -24,7 +24,7 @@ export async function getAllUsers(): Promise<User[]> {
   return snap.docs.map(d => ({ id: d.id, ...d.data() } as User));
 }
 
-const INTERVIEWER_ROLES = ["interviewer", "interviewer_content"];
+const INTERVIEWER_ROLES = ["interviewer"];
 
 export interface UsersPageResult {
   items: User[];

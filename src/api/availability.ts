@@ -427,12 +427,12 @@ export async function getAvailableSlots(
     if (interviewerIds && interviewerIds.length) {
       const users = await getUsersByIds(interviewerIds);
       return users
-        .filter(u => (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active")
+        .filter(u => u.role === "interviewer" && u.status === "active")
         .map(u => ({ role: u.role, status: u.status, displayName: u.displayName, email: u.email, id: u.id }));
     }
     const snap = await getDocs(query(
       collection(db, "users"),
-      where("role", "in", ["interviewer", "interviewer_content"]),
+      where("role", "==", "interviewer"),
       where("status", "==", "active")
     ));
     return snap.docs.map(d => ({ ...(d.data() as Omit<CandidateUser, "id">), id: d.id }));

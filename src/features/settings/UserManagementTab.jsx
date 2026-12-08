@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Upload, UserPlus, Users, Mail, Copy, Check, Shield, User as UserIcon, BookOpen, Sparkles, Search, Building2 } from "lucide-react";
+import { Upload, UserPlus, Users, Mail, Copy, Check, Shield, User as UserIcon, BookOpen, Search, Building2 } from "lucide-react";
 import { formatDateShort } from "../../utils/dates";
 import KebabMenu from "../../components/KebabMenu";
 import Pagination from "../../components/Pagination";
@@ -10,7 +10,6 @@ const ALL_ROLES = [
   { value: "interviewer",         label: "Interviewer" },
   { value: "admin",               label: "Admin" },
   { value: "content_team",        label: "Content Team" },
-  { value: "interviewer_content", label: "Interviewer + Content" },
   { value: "vendor",              label: "Vendor" },
 ];
 
@@ -25,12 +24,6 @@ function roleBadge(role) {
     <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
       <BookOpen className="w-2.5 h-2.5" />
       Content Team
-    </span>
-  );
-  if (role === "interviewer_content") return (
-    <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full">
-      <Sparkles className="w-2.5 h-2.5" />
-      Interviewer + Content
     </span>
   );
   if (role === "vendor") return (

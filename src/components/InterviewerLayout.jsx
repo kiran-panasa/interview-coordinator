@@ -8,7 +8,7 @@ import { checkAndSendFeedbackNudges } from "../services/nudge.service";
 import ErrorBoundary from "./ErrorBoundary";
 import { ROLE_LABELS } from "../constants/roles";
 import {
-  LayoutDashboard, CalendarClock, CalendarDays, Clock3, Bell, UserCircle, Info, FileText, LogOut, UserCog2, Building2, Trophy, Menu, X,
+  LayoutDashboard, CalendarClock, CalendarDays, Clock3, Bell, UserCircle, Info, LogOut, UserCog2, Building2, Trophy, Menu, X,
 } from "lucide-react";
 
 const NAV = [
@@ -22,7 +22,6 @@ const NAV = [
   { to: "/interviewer/about",           label: "About",           icon: Info },
 ];
 
-const TEMPLATES_NAV = { to: "/admin/templates", label: "Templates", icon: FileText };
 const VENDOR_NAV = { to: "/vendor/dashboard", label: "Vendor View", icon: Building2 };
 
 export default function InterviewerLayout() {
@@ -34,7 +33,7 @@ export default function InterviewerLayout() {
   // drawer, toggled by the hamburger in the mobile top bar below.
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const nav = [
-    ...(role === "interviewer_content" ? [...NAV, TEMPLATES_NAV] : NAV),
+    ...NAV,
     // Additive — appended whenever this interviewer is ALSO a vendor's
     // contact (see setVendorContact in SettingsPage.jsx), on top of their
     // normal interviewer nav, not instead of it.

@@ -44,7 +44,7 @@ export default function NudgePage() {
   const pendingInvites = usePendingScheduleInvites();
 
   const activeInterviewers = usersAll.filter(
-    u => (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active"
+    u => u.role === "interviewer" && u.status === "active"
   );
 
   const [ivrSlots,     setIvrSlots]     = useState({});

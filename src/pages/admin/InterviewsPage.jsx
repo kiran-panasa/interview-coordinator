@@ -115,7 +115,7 @@ export default function InterviewsPage() {
   const { data: programs    = [] } = usePrograms();
   const { data: rounds      = [] } = useRounds();
   const interviewers = useMemo(() =>
-    usersAll.filter(u => (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active"),
+    usersAll.filter(u => u.role === "interviewer" && u.status === "active"),
     [usersAll]
   );
   // interviewerId isn't reliably set on every interview doc — some only

@@ -58,7 +58,7 @@ export async function getEligibleInterviewerIds(template) {
   if (!template?.skills?.length) return explicitIds;
   const snap = await getDocs(query(
     collection(db, "users"),
-    where("role", "in", ["interviewer", "interviewer_content"]),
+    where("role", "==", "interviewer"),
     where("status", "==", "active"),
   ));
   const pool = snap.docs.map(d => ({ id: d.id, ...d.data() }));

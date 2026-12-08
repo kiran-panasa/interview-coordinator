@@ -37,7 +37,7 @@ export async function getInterviewersWithoutVendor(): Promise<User[]> {
   const snap = await getDocs(collection(db, "users"));
   return snap.docs
     .map(d => ({ id: d.id, ...d.data() } as User))
-    .filter(u => (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active" && !u.vendorId);
+    .filter(u => u.role === "interviewer" && u.status === "active" && !u.vendorId);
 }
 
 export function subscribeToVendors(callback: (vendors: Vendor[]) => void): () => void {

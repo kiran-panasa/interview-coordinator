@@ -159,7 +159,7 @@ export default function InterviewerStatsPage() {
   }, [programIds]);
   const interviewerOptions = useMemo(
     () => usersAll
-      .filter(u => (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active")
+      .filter(u => u.role === "interviewer" && u.status === "active")
       .map(u => ({ id: u.email, name: u.displayName || u.email }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     [usersAll]
@@ -384,7 +384,7 @@ export default function InterviewerStatsPage() {
     // on this team now" read the Vendor filter dropdown itself is built
     // from), Program narrows WHICH of their interviews count.
     const activeInterviewers = usersAll
-      .filter(u => (u.role === "interviewer" || u.role === "interviewer_content") && u.status === "active")
+      .filter(u => u.role === "interviewer" && u.status === "active")
       .filter(u => !leaderboardVendorIds.length || leaderboardVendorIds.includes(u.vendorId));
     return activeInterviewers
       .map(ivr => {
