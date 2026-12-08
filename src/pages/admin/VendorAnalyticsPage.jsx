@@ -1,8 +1,8 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import {
   PieChart, Users, CalendarClock, CheckCircle2, Hourglass, RefreshCw,
-  XCircle, UserX, UserMinus, AlertTriangle, Download, X, ArrowUpDown, Lock, CalendarDays, Clock, LogOut,
+  XCircle, UserX, UserMinus, AlertTriangle, Download, X, ArrowUpDown, Lock, CalendarDays, LogOut,
   LineChart as LineChartIcon, Table2,
 } from "lucide-react";
 import { DaySnapshotChart, SeriesTrendChart } from "../../features/analytics/TrendChart";
@@ -12,7 +12,7 @@ import { useTemplates, usePrograms, useUsers, useVendors } from "../../hooks/que
 import { usePagination } from "../../hooks/usePagination";
 import { isSupersededPartial } from "../../utils/interviewCompletionStats";
 import { subscribeToFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
-import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
+import { isFeedbackOverdue, isFeedbackLate } from "../../utils/feedbackDeadline";
 import { exportVendorAnalytics } from "../../utils/vendorAnalyticsExport";
 import { getSlotsForInterviewers, getBusyWindowsForInterviewers } from "../../api/firestore";
 import { collapseSlotsByDurationGrouped } from "../../utils/slotAvailability";
@@ -114,6 +114,7 @@ const ACCENT = {
   noShow:     { border: "border-red-300",     text: "text-red-700" },
   droppedOff: { border: "border-rose-300",    text: "text-rose-700" },
   overdueFeedback: { border: "border-orange-300", text: "text-orange-700" },
+  lateFeedback:    { border: "border-amber-300",  text: "text-amber-700" },
 };
 
 // A colored initial avatar per vendor/panelist row — same deterministic
@@ -150,24 +151,31 @@ const SORT_OPTIONS = [
   { id: "noShowRate",       name: "No-Show Rate" },
   { id: "droppedOff",       name: "Candidate Drop-Off" },
   { id: "overdueFeedback",  name: "Feedback Overdue" },
+  { id: "lateFeedback",     name: "Feedback Submitted Late" },
 ];
 
 function emptyCounts() {
   return {
     scheduled: 0, completed: 0, partiallyCompleted: 0, rescheduled: 0,
     cancelledAdmin: 0, cancelledStudent: 0, cancelledInterviewer: 0,
-    noShow: 0, droppedOff: 0, declined: 0, overdueFeedback: 0,
+    noShow: 0, droppedOff: 0, declined: 0, overdueFeedback: 0, lateFeedback: 0,
   };
 }
 
-// feedbackDeadlineSettings is only used for the cross-cutting Feedback
-// Overdue count (see isFeedbackOverdue's own comment) — a "scheduled"
-// interview past its own feedback deadline, independent of every other
-// bucket below (it's still also counted toward Scheduled/Yet to Start).
+// feedbackDeadlineSettings backs two cross-cutting payment-impact flags,
+// independent of every other bucket below (each also still counts toward
+// Scheduled/Completed as usual): Overdue is a "scheduled" interview past
+// its own feedback deadline (see isFeedbackOverdue's own comment) — not
+// payable yet at all; Late is a "completed" interview whose feedback came
+// in after that same deadline (isFeedbackLate) — already payable, but at
+// whatever reduced Completed (Late Feedback) rate Pay Rates has configured.
 function bumpCounts(row, iv, feedbackDeadlineSettings) {
   row.scheduled++;
   if (isFeedbackOverdue(iv, feedbackDeadlineSettings)) row.overdueFeedback++;
-  if (iv.status === "completed") row.completed++;
+  if (iv.status === "completed") {
+    row.completed++;
+    if (isFeedbackLate(iv, feedbackDeadlineSettings)) row.lateFeedback++;
+  }
   else if (iv.status === "partially_completed" && !isSupersededPartial(iv)) row.partiallyCompleted++;
   else if (iv.status === "no_show") row.noShow++;
   else if (iv.status === "dropped_off") row.droppedOff++;
@@ -194,18 +202,9 @@ function bumpCounts(row, iv, feedbackDeadlineSettings) {
 
 function withRates(row) {
   const cancelled = row.cancelledAdmin + row.cancelledStudent + row.cancelledInterviewer;
-  // Every other bucket below is mutually exclusive (rescheduled isn't — a
-  // cancelled-then-rebooked interview is BOTH cancelled and rescheduled at
-  // once, see bumpCounts — so it's deliberately left out here), so this is
-  // simply whatever's left of Scheduled once every other outcome is
-  // subtracted: interviews still awaiting an outcome, whether that's
-  // because their date hasn't happened yet or because no one has recorded
-  // one. Without this, the KPI cards look like they're missing interviews.
-  const yetToStart = row.scheduled - (row.completed + row.partiallyCompleted + row.noShow + row.droppedOff + row.declined + cancelled);
   return {
     ...row,
     cancelled,
-    yetToStart,
     completionRate:   row.scheduled ? (row.completed / row.scheduled) * 100 : 0,
     cancellationRate: row.scheduled ? (cancelled / row.scheduled) * 100 : 0,
     noShowRate:       row.scheduled ? (row.noShow / row.scheduled) * 100 : 0,
@@ -223,12 +222,15 @@ export default function VendorAnalyticsPage() {
   const [feedbackDeadlineSettings, setFeedbackDeadlineSettings] = useState(null);
   useEffect(() => subscribeToFeedbackDeadlineSettings(setFeedbackDeadlineSettings), []);
 
-  const [period,     setPeriod]     = useState("week"); // day | week | month | overall
+  const [period,     setPeriod]     = useState("day"); // day | week | month | overall
   const [compareBy,  setCompareBy]  = useState("vendor"); // vendor | panelist
   // Which quick-pick is active within the current period tab — independent
   // per tab, so switching tabs and back remembers each one's own choice
   // instead of resetting. Only period "overall" has no offset at all.
-  const [dayOffset,   setDayOffset]   = useState(0);
+  // Defaults to Yesterday (-1), not Today (0) — a full day's numbers are
+  // final by the time anyone opens this page the next morning, where
+  // "Today" is still mid-day and incomplete.
+  const [dayOffset,   setDayOffset]   = useState(-1);
   const [weekOffset,  setWeekOffset]  = useState(0);
   const [monthOffset, setMonthOffset] = useState(0);
 
@@ -252,6 +254,10 @@ export default function VendorAnalyticsPage() {
   const [monthGranularity, setMonthGranularity]  = useState("week"); // week | day
   const [overallGranularity, setOverallGranularity] = useState("quarter"); // year | quarter | month
   const [overallYear, setOverallYear] = useState(() => new Date().getFullYear());
+  // Backs the floating horizontal scrollbar for the wide comparison table
+  // further down (see FloatingHScrollbar) — not state, just a handle to the
+  // actual scrollable DOM node.
+  const tableScrollRef = useRef(null);
 
   const periodRange = period === "day" ? dayRange(dayOffset)
     : period === "week" ? weekRange(weekOffset)
@@ -658,19 +664,19 @@ export default function VendorAnalyticsPage() {
   };
 
   const handleExport = () => {
-    const base = ["Scheduled", "Completed", "Completion Rate", "Partially Completed", "Rescheduled", "Cancelled by Admin", "Cancelled by Student", "Cancelled by Interviewer (incl. Declined)", "Cancellation Rate", "No-Show", "No-Show Rate", "Candidate Drop-Off", "Feedback Overdue"];
+    const base = ["Scheduled", "Completed", "Completion Rate", "Partially Completed", "Rescheduled", "Cancelled by Admin", "Cancelled by Student", "Cancelled by Interviewer (incl. Declined)", "Cancellation Rate", "No-Show", "No-Show Rate", "Candidate Drop-Off", "Feedback Overdue", "Feedback Submitted Late"];
     const headers = compareBy === "vendor" ? ["Vendor", "Total Interviewers", "Interviewers with Interviews", "Slots Received", "Unutilized Slots", ...base] : ["Panelist", "Vendor", ...base];
     const toRow = (r) => [
       r.name, ...(compareBy === "vendor" ? [r.panelists, r.panelistsScheduled, r.slotsReceived, r.unutilizedSlots] : [r.vendorName]),
       r.scheduled, r.completed, `${r.completionRate.toFixed(1)}%`, r.partiallyCompleted, r.rescheduled,
       r.cancelledAdmin, r.cancelledStudent, r.cancelledInterviewer + r.declined, `${r.cancellationRate.toFixed(1)}%`,
-      r.noShow, `${r.noShowRate.toFixed(1)}%`, r.droppedOff, r.overdueFeedback,
+      r.noShow, `${r.noShowRate.toFixed(1)}%`, r.droppedOff, r.overdueFeedback, r.lateFeedback,
     ];
     const rows = sortedRows.map(toRow);
     rows.push(["Total", ...(compareBy === "vendor" ? [totalPanelists, totalPanelistsScheduled, totalSlotsReceived, totalUnutilizedSlots] : ["—"]),
       totals.scheduled, totals.completed, `${totals.completionRate.toFixed(1)}%`, totals.partiallyCompleted, totals.rescheduled,
       totals.cancelledAdmin, totals.cancelledStudent, totals.cancelledInterviewer + totals.declined, `${totals.cancellationRate.toFixed(1)}%`,
-      totals.noShow, `${totals.noShowRate.toFixed(1)}%`, totals.droppedOff, totals.overdueFeedback]);
+      totals.noShow, `${totals.noShowRate.toFixed(1)}%`, totals.droppedOff, totals.overdueFeedback, totals.lateFeedback]);
     exportVendorAnalytics(headers, rows, `vendor_analytics_${compareBy}`);
   };
 
@@ -694,13 +700,20 @@ export default function VendorAnalyticsPage() {
 
   const KPI_CARDS = [
     { key: "scheduled",            label: "Total Scheduled",      icon: CalendarClock, color: "text-gray-900",    iconBg: "bg-gray-100",    value: totals.scheduled },
-    // Everything below Completed/Partial/Rescheduled* is mutually exclusive
-    // and nets out of Total Scheduled exactly — *except Rescheduled, which
-    // overlaps Cancelled by design (see bumpCounts), so it's deliberately
-    // left out of that arithmetic. This card is simply the remainder: not
-    // yet completed, cancelled, no-shown, or declined — either because the
-    // date hasn't happened yet, or because no outcome was ever recorded.
-    { key: "yetToStart",           label: "Yet to Start",         icon: Clock,         color: "text-indigo-600",  iconBg: "bg-indigo-50",   value: totals.yetToStart },
+    // Combines two different payment-impact flags in one card: Overdue (a
+    // "scheduled" interview past its own feedback deadline — not payable
+    // yet at all) and Late (a "completed" interview whose feedback came in
+    // after that same deadline — already payable, but at the reduced
+    // Completed (Late Feedback) rate from Pay Rates). Each keeps its own
+    // color so the two numbers are never mistaken for one total.
+    { key: "overdueFeedback",      label: "Feedback Overdue | Feedback Submitted Late", icon: AlertTriangle, color: "text-orange-600", iconBg: "bg-orange-50",
+      value: (
+        <span className="inline-flex items-baseline gap-1.5">
+          <span className="text-orange-600" title="Feedback Overdue — still Scheduled past its own deadline, not payable yet">{totals.overdueFeedback}</span>
+          <span className="text-gray-300 font-normal">|</span>
+          <span className="text-amber-600" title="Feedback Submitted Late — already paid, but at the reduced Completed (Late Feedback) rate">{totals.lateFeedback}</span>
+        </span>
+      ) },
     { key: "completed",            label: "Completed",            icon: CheckCircle2,  color: "text-emerald-600", iconBg: "bg-emerald-50",  value: totals.completed },
     { key: "partiallyCompleted",   label: "Partially Completed",  icon: Hourglass,     color: "text-sky-600",     iconBg: "bg-sky-50",      value: totals.partiallyCompleted },
     { key: "rescheduled",          label: "Rescheduled by Student", icon: RefreshCw,   color: "text-violet-600",  iconBg: "bg-violet-50",   value: totals.rescheduled },
@@ -715,9 +728,6 @@ export default function VendorAnalyticsPage() {
     // a real, if incomplete, evaluation) — the candidate joined, then left
     // before there was anything meaningful to assess.
     { key: "droppedOff",           label: "Candidate Drop-Off",   icon: LogOut,        color: "text-rose-600",    iconBg: "bg-rose-50",     value: totals.droppedOff },
-    // Still "scheduled" past its own feedback deadline — see Settings ->
-    // General -> Feedback Deadline and the Interviews page's own flag.
-    { key: "overdueFeedback",      label: "Feedback Overdue",     icon: AlertTriangle, color: "text-orange-600",  iconBg: "bg-orange-50",   value: totals.overdueFeedback },
     { key: "slotsReceived",        label: `Slots Received (${effectiveSlotDuration}-min)`,   icon: CalendarDays, color: "text-cyan-600", iconBg: "bg-cyan-50", value: slotsLoading ? "…" : totalSlotsReceived },
     { key: "unutilizedSlots",      label: `Unutilized Slots (${effectiveSlotDuration}-min)`, icon: CalendarDays, color: "text-cyan-600", iconBg: "bg-cyan-50", value: slotsLoading ? "…" : totalUnutilizedSlots },
   ];
@@ -992,7 +1002,7 @@ export default function VendorAnalyticsPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" ref={tableScrollRef}>
             <table className="w-full text-sm">
               <thead>
                 {/* Colored bottom border + tinted label per column, each
@@ -1035,6 +1045,8 @@ export default function VendorAnalyticsPage() {
                     title="Candidate joined, then left before there was enough to evaluate." />
                   <SortableHeader field="overdueFeedback" label="Feedback Overdue" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.overdueFeedback}
                     title="Still sitting in Scheduled past its own feedback deadline (Settings -> General -> Feedback Deadline)." />
+                  <SortableHeader field="lateFeedback" label="Feedback Submitted Late" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.lateFeedback} wrap
+                    title="Completed, but feedback was submitted after its own deadline — paid at the reduced Completed (Late Feedback) rate from Pay Rates, not the full Completed rate." />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
@@ -1071,6 +1083,7 @@ export default function VendorAnalyticsPage() {
                       <td className="px-4 py-3 text-right text-red-600">{pct(r.noShowRate)}</td>
                       <td className="px-4 py-3 text-right text-rose-600">{r.droppedOff}</td>
                       <td className="px-4 py-3 text-right text-orange-600 font-semibold">{r.overdueFeedback}</td>
+                      <td className="px-4 py-3 text-right text-amber-700 font-semibold">{r.lateFeedback}</td>
                     </tr>
                   );
                 })}
@@ -1099,6 +1112,7 @@ export default function VendorAnalyticsPage() {
                   <td className="px-4 py-3 text-right text-red-600">{pct(totals.noShowRate)}</td>
                   <td className="px-4 py-3 text-right text-rose-600">{totals.droppedOff}</td>
                   <td className="px-4 py-3 text-right text-orange-600">{totals.overdueFeedback}</td>
+                  <td className="px-4 py-3 text-right text-amber-700">{totals.lateFeedback}</td>
                 </tr>
               </tfoot>
             </table>
@@ -1106,9 +1120,77 @@ export default function VendorAnalyticsPage() {
         )}
         <Pagination page={rowsPagination.page} totalPages={rowsPagination.totalPages} total={rowsPagination.total} pageSize={rowsPagination.pageSize} onPageChange={rowsPagination.setPage} />
       </div>
+      <FloatingHScrollbar targetRef={tableScrollRef} />
       </>
       )}
       </div>
+    </div>
+  );
+}
+
+// The comparison table below is wide enough to need horizontal scrolling,
+// but its native scrollbar sits at the BOTTOM of the table's own DOM node —
+// once the table has more than a handful of rows, that scrollbar is well
+// below the fold while looking at a row in the middle, so scrolling
+// sideways means scrolling all the way down first. This renders a second,
+// always-reachable scrollbar pinned to the bottom of the viewport (visible
+// only while the table itself is actually on screen) whose scrollLeft stays
+// in lockstep with the real one, in both directions.
+function FloatingHScrollbar({ targetRef }) {
+  const trackRef = useRef(null);
+  const [visible, setVisible] = useState(false);
+  const [contentWidth, setContentWidth] = useState(0);
+  const syncingRef = useRef(false);
+
+  useEffect(() => {
+    const el = targetRef.current;
+    if (!el) return undefined;
+    const updateWidth = () => setContentWidth(el.scrollWidth);
+    updateWidth();
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [targetRef]);
+
+  useEffect(() => {
+    const checkVisible = () => {
+      const el = targetRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setVisible(rect.top < window.innerHeight && rect.bottom > 0 && el.scrollWidth > el.clientWidth);
+    };
+    checkVisible();
+    window.addEventListener("scroll", checkVisible, { passive: true });
+    window.addEventListener("resize", checkVisible);
+    return () => {
+      window.removeEventListener("scroll", checkVisible);
+      window.removeEventListener("resize", checkVisible);
+    };
+  }, [targetRef, contentWidth]);
+
+  useEffect(() => {
+    const el = targetRef.current;
+    if (!el) return undefined;
+    const onTargetScroll = () => {
+      if (syncingRef.current) return;
+      if (trackRef.current) { syncingRef.current = true; trackRef.current.scrollLeft = el.scrollLeft; syncingRef.current = false; }
+    };
+    el.addEventListener("scroll", onTargetScroll);
+    return () => el.removeEventListener("scroll", onTargetScroll);
+  }, [targetRef]);
+
+  const onTrackScroll = () => {
+    if (syncingRef.current) return;
+    const el = targetRef.current;
+    if (el && trackRef.current) { syncingRef.current = true; el.scrollLeft = trackRef.current.scrollLeft; syncingRef.current = false; }
+  };
+
+  if (!visible) return null;
+  return (
+    <div ref={trackRef} onScroll={onTrackScroll}
+      className="fixed bottom-0 left-0 right-0 z-30 overflow-x-auto bg-white/95 backdrop-blur-sm border-t border-gray-200"
+      style={{ height: 16 }}>
+      <div style={{ width: contentWidth, height: 1 }} />
     </div>
   );
 }
