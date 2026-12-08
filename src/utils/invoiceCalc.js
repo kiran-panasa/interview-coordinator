@@ -2,6 +2,19 @@ import { PAYABLE_OUTCOMES, LATE_FEEDBACK_OUTCOME } from "../types";
 import { activeRateAsOf, missingRateReason } from "./payRateHistory";
 import { isFeedbackLate } from "./feedbackDeadline";
 
+// Line items read program-major, then this fixed outcome order within each
+// program (Completed, Partially Completed, No-Show, ... — same order
+// PAYABLE_OUTCOMES itself declares, with the late-feedback pseudo-outcome
+// last), then duration ascending — e.g. "Academy: 60min Completed, 90min
+// Completed, 60min Partially Completed, ..." before moving on to the next
+// program. An outcome somehow outside this list (there isn't one today)
+// sorts after everything named here.
+const OUTCOME_ORDER = [...PAYABLE_OUTCOMES, LATE_FEEDBACK_OUTCOME];
+function outcomeRank(outcome) {
+  const i = OUTCOME_ORDER.indexOf(outcome);
+  return i === -1 ? OUTCOME_ORDER.length : i;
+}
+
 // Shared by every invoice surface (a vendor's own "Invoice" tab and an
 // individual interviewer's own invoice page) — tallies a set of already-
 // scoped-and-date-filtered interviews into priced line items plus a
@@ -48,24 +61,27 @@ export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
     const outcome = lateRate ? LATE_FEEDBACK_OUTCOME : iv.status;
     const rate = lateRate || activeRateAsOf(payRates, duration, iv.status, iv.interviewerId, iv.programId, asOf);
     const amount = rate ? rate.amount : 0;
-    // Keyed by the SPECIFIC rate revision used, not just duration+outcome —
-    // a rate revised partway through the invoice period naturally produces
+    // Keyed by program first — every program gets its own line items, even
+    // where two programs happen to share the exact same rate, so a vendor
+    // with several programs always reads as one program's full set of rows
+    // before the next's (see OUTCOME_ORDER/the lineItems sort below), and a
+    // program that's missing a rate never gets silently merged into a
+    // "no rate" bucket shared with a different, correctly-priced program.
+    // Then the SPECIFIC rate revision used, not just duration+outcome — a
+    // rate revised partway through the invoice period naturally produces
     // two line items (old rate's count/subtotal, new rate's own), instead
     // of silently averaging or misreporting a single blended rate. A late
     // Completed with its OWN configured rate becomes its own line item
     // (outcome = LATE_FEEDBACK_OUTCOME) for the same reason; one that falls
     // back to the normal rate just blends into the normal Completed line.
-    // An UNrated combo is additionally split by programId — otherwise
-    // interviews from two different programs that are both unpriced (e.g.
-    // one simply has no rate at all, the other has a rate but only for a
-    // DIFFERENT program) would silently merge into one "no rate" bucket,
-    // hiding exactly which program is the actual gap.
-    const key = rate ? `${duration}|${outcome}|${rate.id}` : `${duration}|${outcome}|none|${iv.programId || "none"}`;
+    const programKey = iv.programId || "none";
+    const key = `${programKey}|${duration}|${outcome}|${rate ? rate.id : "none"}`;
 
     if (!lineItemsByKey.has(key)) {
       lineItemsByKey.set(key, {
         duration,
         outcome,
+        programName: iv.programName || null,
         count: 0,
         rate: amount,
         subtotal: 0,
@@ -73,7 +89,6 @@ export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
         // the gap) rather than silently priced at 0 with no explanation.
         hasRate: !!rate,
         ...(rate ? {} : {
-          programName: iv.programName || null,
           missingReason: missingRateReason(payRates, duration, iv.status, iv.interviewerId, iv.programId, asOf),
         }),
       });
@@ -96,9 +111,16 @@ export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
     p.total += amount;
   });
 
-  const lineItems = [...lineItemsByKey.values()].sort((a, b) =>
-    a.duration - b.duration || a.outcome.localeCompare(b.outcome)
-  );
+  const lineItems = [...lineItemsByKey.values()].sort((a, b) => {
+    // No-program lines (shouldn't really happen — every real interview is
+    // for some actual program) sort after every named program instead of
+    // before, so an edge case like this never jumps the queue ahead of
+    // real, meaningful groups.
+    if (!a.programName !== !b.programName) return a.programName ? -1 : 1;
+    return (a.programName || "").localeCompare(b.programName || "")
+      || outcomeRank(a.outcome) - outcomeRank(b.outcome)
+      || a.duration - b.duration;
+  });
   const panelists = [...byInterviewer.values()].sort((a, b) => a.interviewerName.localeCompare(b.interviewerName));
   const total = lineItems.reduce((sum, l) => sum + l.subtotal, 0);
   const missingRateCount = lineItems.filter(l => !l.hasRate).length;

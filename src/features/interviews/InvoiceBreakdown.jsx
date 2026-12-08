@@ -42,9 +42,9 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
         <table className="w-full text-xs">
           <thead>
             <tr className="border-b border-gray-100">
+              {showsProgramColumn && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Program</th>}
               <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Duration</th>
               <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Outcome</th>
-              {showsProgramColumn && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Program</th>}
               <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Count</th>
               <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Rate</th>
               <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Subtotal</th>
@@ -55,6 +55,7 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
               <tr><td colSpan={showsProgramColumn ? 6 : 5} className="text-center text-gray-400 py-6">No payable interviews in this period.</td></tr>
             ) : lineItems.map((l, i) => (
               <tr key={i}>
+                {showsProgramColumn && <td className="px-3 py-2 text-gray-600">{l.programName || "—"}</td>}
                 <td className="px-3 py-2 text-gray-600">{l.duration} min</td>
                 <td className="px-3 py-2 font-semibold text-gray-700">
                   {STATUS_LABELS[l.outcome] || l.outcome}
@@ -62,7 +63,6 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
                     <p className="text-[11px] font-normal text-amber-600 mt-0.5">{MISSING_REASON_LABELS[l.missingReason]}</p>
                   )}
                 </td>
-                {showsProgramColumn && <td className="px-3 py-2 text-gray-600">{l.programName || "—"}</td>}
                 <td className="px-3 py-2 text-right text-gray-700">{l.count}</td>
                 <td className="px-3 py-2 text-right text-gray-600">{l.hasRate ? `₹${l.rate.toLocaleString("en-IN")}` : <span className="text-amber-600">—</span>}</td>
                 <td className="px-3 py-2 text-right font-semibold text-gray-800">₹{l.subtotal.toLocaleString("en-IN")}</td>

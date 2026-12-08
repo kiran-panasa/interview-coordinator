@@ -46,9 +46,9 @@ function lineItemsTable(lineItems, total) {
   const showsProgramColumn = lineItems.some(l => l.programName);
   const rows = lineItems.map(l => `
     <tr>
+      ${showsProgramColumn ? `<td>${esc(l.programName || "—")}</td>` : ""}
       <td>${l.duration} min</td>
       <td>${OUTCOME_LABEL[l.outcome] || l.outcome}</td>
-      ${showsProgramColumn ? `<td>${esc(l.programName || "—")}</td>` : ""}
       <td class="num">${l.count}</td>
       <td class="num">${l.hasRate ? `₹${l.rate.toLocaleString("en-IN")}`
         : `<span class="missing">${l.missingReason ? esc(MISSING_REASON_LABEL[l.missingReason] || l.missingReason) : "no rate set"}</span>`}</td>
@@ -57,7 +57,7 @@ function lineItemsTable(lineItems, total) {
   return `
     <h2>Breakdown</h2>
     <table>
-      <thead><tr><th>Duration</th><th>Outcome</th>${showsProgramColumn ? "<th>Program</th>" : ""}<th class="num">Count</th><th class="num">Rate</th><th class="num">Subtotal</th></tr></thead>
+      <thead><tr>${showsProgramColumn ? "<th>Program</th>" : ""}<th>Duration</th><th>Outcome</th><th class="num">Count</th><th class="num">Rate</th><th class="num">Subtotal</th></tr></thead>
       <tbody>${rows}
         <tr class="total-row"><td colspan="${showsProgramColumn ? 5 : 4}">Total</td><td class="num">₹${total.toLocaleString("en-IN")}</td></tr>
       </tbody>
