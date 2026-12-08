@@ -906,10 +906,13 @@ export interface Interview {
   partialCompletionReason?: string;
   // Mandatory whenever status is "dropped_off" (see markInterviewDroppedOff
   // in api/interviews.ts) — distinct from a no-show (the candidate never
-  // joined at all) and from partially_completed (enough happened that the
-  // interviewer can still submit a real evaluation). A drop-off is "they
-  // joined, then left before there was anything meaningful to evaluate" —
-  // no feedback is expected or collected for it.
+  // joined at all) and from partially_completed (there's always a real,
+  // if incomplete, evaluation). A drop-off is "they joined, then left
+  // before there was enough to call it a real evaluation" — unlike
+  // partially_completed, `feedback` is OPTIONAL here: present only when the
+  // interviewer used the feedback form's own "Save as Candidate Drop-Off"
+  // button to carry across whatever they'd filled in before the candidate
+  // left, absent for the plain "nothing to evaluate" case.
   dropOffReason?: string;
   // Set when an admin overrides the status after auditing the recording/
   // transcript — e.g. a panelist marked "Completed" but the call only ran

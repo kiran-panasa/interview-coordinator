@@ -570,6 +570,13 @@ export default function DynamicFeedbackForm({
   // domains the interviewer actually started to be complete; a domain never
   // opened at all is left out of the save entirely instead of blocking it.
   onSubmitPartial, canMarkPartial = true,
+  // Optional — when provided, shows a third "Save as Candidate Drop-Off"
+  // action, same lenient save as onSubmitPartial above (whatever's filled
+  // in, unopened domains left out) but for the case where there wasn't
+  // really enough to call it a real evaluation — the interviewer still
+  // picks which of the two this was, this just means a drop-off doesn't
+  // have to throw away whatever notes/ratings already got entered.
+  onSubmitDropOff,
 }) {
   const integrityFields = useIntegrityDomainFields();
   const effectiveTemplate = useMemo(
@@ -624,19 +631,34 @@ export default function DynamicFeedbackForm({
   // scoreIncomplete/missingSections/finalVerdict:null shape already used
   // elsewhere for an incomplete evaluation, computed up front here rather
   // than as a post-save correction, so it's correct the moment this saves.
-  const handleSubmitPartial = () => {
-    if (previewMode || !onSubmitPartial) return;
-    const ratingError = validatePartialRatings(effectiveTemplate, feedbackData, lockedDomainIds);
-    if (ratingError) return onSubmitPartial(null, ratingError);
+  // Shared by both lenient save paths below (Partially Completed and
+  // Candidate Drop-Off) — same "whatever's filled in, unopened domains
+  // don't block it" semantics either way; which status it actually lands
+  // as is entirely the interviewer's own call (which button they click).
+  const buildLenientFeedback = () => {
     const missingDomains = getUnratedVerdictDomains(effectiveTemplate, feedbackData);
     const materialized = materializeFeedback(effectiveTemplate, feedbackData);
-    onSubmitPartial({
+    return {
       ...materialized,
       submittedAt: new Date().toISOString(),
       finalVerdict: missingDomains.length ? null : materialized.finalVerdict,
       scoreIncomplete: missingDomains.length > 0,
       missingSections: missingDomains.map(d => d.label || d.id),
-    });
+    };
+  };
+
+  const handleSubmitPartial = () => {
+    if (previewMode || !onSubmitPartial) return;
+    const ratingError = validatePartialRatings(effectiveTemplate, feedbackData, lockedDomainIds);
+    if (ratingError) return onSubmitPartial(null, ratingError);
+    onSubmitPartial(buildLenientFeedback());
+  };
+
+  const handleSubmitDropOff = () => {
+    if (previewMode || !onSubmitDropOff) return;
+    const ratingError = validatePartialRatings(effectiveTemplate, feedbackData, lockedDomainIds);
+    if (ratingError) return onSubmitDropOff(null, ratingError);
+    onSubmitDropOff(buildLenientFeedback());
   };
 
   return (
@@ -674,6 +696,17 @@ export default function DynamicFeedbackForm({
 
       {!previewMode && (
         <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 pt-2">
+          {onSubmitDropOff && (
+            <button
+              type="button"
+              onClick={handleSubmitDropOff}
+              disabled={saving || !canMarkPartial}
+              title={!canMarkPartial ? "Available once the interview has started and the candidate's attendance is confirmed." : "Save whatever's filled in and mark this interview Candidate Drop-Off — sections you never opened won't block this."}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-colors border border-rose-300 text-rose-700 hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            >
+              Save as Candidate Drop-Off
+            </button>
+          )}
           {onSubmitPartial && (
             <button
               type="button"

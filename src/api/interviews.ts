@@ -383,13 +383,21 @@ export async function markInterviewNoShow(interviewId: string): Promise<void> {
 }
 
 // A third outcome alongside no-show and partially-completed — the candidate
-// DID join (unlike no-show), but left before there was enough to actually
-// evaluate (unlike partially_completed, which still carries a real,
-// if incomplete, assessment). No feedback is expected or collected here,
-// same as no-show — `reason` is the interviewer's own account of what
-// happened (mandatory at the call site, enforced in the UI, not here),
-// shown on admin views the same way partialCompletionReason already is.
-export async function markInterviewDroppedOff(interviewId: string, reason: string): Promise<void> {
+// DID join (unlike no-show), but left before there was enough to call it a
+// real evaluation (unlike partially_completed). Feedback is optional here,
+// unlike partially_completed's always-carries-one: `extraFields.feedback`,
+// when the interviewer used the feedback form's own "Save as Candidate
+// Drop-Off" button, carries however much they'd filled in before the
+// candidate left; omitted entirely (the plain "nothing to evaluate"
+// drop-off, reached without ever opening the form) clears any existing
+// feedback/draft same as before. `reason` is the interviewer's own account
+// of what happened (mandatory at the call site, enforced in the UI, not
+// here), shown on admin views the same way partialCompletionReason already is.
+export async function markInterviewDroppedOff(
+  interviewId: string,
+  reason: string,
+  extraFields: Record<string, unknown> = {}
+): Promise<void> {
   await updateDoc(doc(db, "interviews", interviewId), {
     status:             "dropped_off",
     dropOffReason:      reason,
@@ -399,6 +407,7 @@ export async function markInterviewDroppedOff(interviewId: string, reason: strin
     feedback:           deleteField(),
     feedbackDraft:      deleteField(),
     updatedAt:          new Date().toISOString(),
+    ...extraFields,
   });
 }
 

@@ -111,6 +111,11 @@ export default function InterviewDetail() {
   // strict Submit Evaluation flow that normally lands feedback on
   // interview.feedback first.
   const [pendingPartialFeedback, setPendingPartialFeedback] = useState(null);
+  // Same idea, for the form's lenient "Save as Candidate Drop-Off" path
+  // (see handleSubmitDropOffFeedback) — optional, so this stays null for
+  // the ordinary "nothing to evaluate" drop-off reached without ever
+  // opening the feedback form at all.
+  const [pendingDropOffFeedback, setPendingDropOffFeedback] = useState(null);
   const [panelistFeedbackOpen, setPanelistFeedbackOpen] = useState(false);
   const [dropOffModalOpen,   setDropOffModalOpen]   = useState(false);
   const [dropOffReasonPreset, setDropOffReasonPreset] = useState("");
@@ -579,6 +584,18 @@ export default function InterviewDetail() {
   const openDropOffModal = () => {
     setDropOffReasonPreset("");
     setDropOffReasonText("");
+    setPendingDropOffFeedback(null);
+    setDropOffModalOpen(true);
+  };
+
+  // Reached via the feedback form's own "Save as Candidate Drop-Off"
+  // button — same lenient save handleSubmitPartialFeedback uses, just
+  // opening this reason modal instead of the Partially Completed one.
+  const handleSubmitDropOffFeedback = (feedbackData, errorMsg) => {
+    if (errorMsg) return setToast({ message: errorMsg, type: "error" });
+    setDropOffReasonPreset("");
+    setDropOffReasonText("");
+    setPendingDropOffFeedback(feedbackData);
     setDropOffModalOpen(true);
   };
 
@@ -586,20 +603,27 @@ export default function InterviewDetail() {
 
   // Distinct from both No-Show (candidate never joined) and Partially
   // Completed (there's a real, if incomplete, evaluation) — the candidate
-  // joined, then left before there was anything meaningful to assess, so
-  // unlike markInterviewPartiallyCompleted this never carries feedback.
+  // joined, then left before there was enough to call it a real
+  // evaluation. Feedback is optional here (unlike Partially Completed,
+  // which always carries one): reached through the standalone button below
+  // with nothing pending, any already-entered scores are discarded (with
+  // a confirm) same as before; reached through the form's own "Save as
+  // Candidate Drop-Off" button, pendingDropOffFeedback carries whatever was
+  // filled in across instead.
   const handleMarkDroppedOff = async () => {
     if (!dropOffReason) return; // Save button is disabled without one, but guard anyway
     const hasScoring = !!(interview.feedback || interview.feedbackDraft);
-    if (hasScoring && !confirm(
-      "The evaluation scores you've already entered (or submitted) for this interview will be permanently discarded — a candidate drop-off has no feedback.\n\nContinue?"
+    if (hasScoring && !pendingDropOffFeedback && !confirm(
+      "The evaluation scores you've already entered (or submitted) for this interview will be permanently discarded — continue?"
     )) return;
     setSaving(true);
     try {
-      await markInterviewDroppedOff(id, dropOffReason);
-      setInterview(iv => ({ ...iv, status: "dropped_off", dropOffReason, feedback: undefined, feedbackDraft: undefined }));
+      const extraFields = pendingDropOffFeedback ? { feedback: pendingDropOffFeedback } : {};
+      await markInterviewDroppedOff(id, dropOffReason, extraFields);
+      setInterview(iv => ({ ...iv, status: "dropped_off", dropOffReason, feedback: pendingDropOffFeedback || undefined, feedbackDraft: undefined }));
       setToast({ message: "Interview marked as candidate drop-off." });
       setDropOffModalOpen(false);
+      setPendingDropOffFeedback(null);
     } catch (e) {
       setToast({ message: e.message, type: "error" });
     }
@@ -679,6 +703,12 @@ export default function InterviewDetail() {
   const isScheduled  = interview.status === "scheduled";
   const isCompleted  = interview.status === "completed" || interview.status === "partially_completed";
   const hasFeedback  = !!interview.feedback?.submittedAt;
+  // A Candidate Drop-Off CAN optionally carry feedback now (see
+  // markInterviewDroppedOff's own comment) — kept separate from
+  // isCompleted itself (that name means "a real evaluation was expected"
+  // elsewhere in this file) so this only affects whether the read-only
+  // display below shows up, never anything payment/completion-related.
+  const isDroppedOffWithFeedback = interview.status === "dropped_off" && hasFeedback;
   const isDynamic    = !!(template?.domains);
   const isStructured = !!template && !isDynamic;
 
@@ -687,7 +717,7 @@ export default function InterviewDetail() {
   const attended          = interview.candidateJoined ?? null; // null | true | false
   const showAttendanceGate = isScheduled && pastTime && attended === null;
   const isNoShow          = attended === false;
-  const showEvaluation    = isCompleted || (isScheduled && !showAttendanceGate && !isNoShow);
+  const showEvaluation    = isCompleted || isDroppedOffWithFeedback || (isScheduled && !showAttendanceGate && !isNoShow);
   const canComplete       = hasFeedback && pastTime && attended === true;
   const canCancelInterview = isScheduled && !pastTime;
 
@@ -1041,6 +1071,7 @@ export default function InterviewDetail() {
               interview={interview}
               onSubmit={handleSaveFeedback}
               onSubmitPartial={handleSubmitPartialFeedback}
+              onSubmitDropOff={handleSubmitDropOffFeedback}
               canMarkPartial={pastTime && attended === true}
               saving={saving}
               lockedDomainIds={interview.feedbackLockedDomains || []}
@@ -1095,20 +1126,23 @@ export default function InterviewDetail() {
             </div>
           )}
 
-          {/* Read-only feedback display — dynamic v2, only after completed */}
-          {isCompleted && hasFeedback && isDynamic && (
+          {/* Read-only feedback display — dynamic v2, only after completed
+             (or a Candidate Drop-Off that had feedback attached). */}
+          {(isCompleted || isDroppedOffWithFeedback) && hasFeedback && isDynamic && (
             <DynamicFeedbackDisplay template={template} feedbackData={interview.feedback} />
           )}
 
-          {/* Read-only feedback display — structured v1, only after completed */}
-          {isCompleted && hasFeedback && isStructured && (
+          {/* Read-only feedback display — structured v1, only after completed
+             (or a Candidate Drop-Off that had feedback attached). */}
+          {(isCompleted || isDroppedOffWithFeedback) && hasFeedback && isStructured && (
             <StructuredFeedbackDisplay
               interview={interview} template={template} feedback={interview.feedback}
             />
           )}
 
-          {/* Read-only feedback display — legacy, only after completed */}
-          {isCompleted && hasFeedback && !isDynamic && !isStructured && (
+          {/* Read-only feedback display — legacy, only after completed
+             (or a Candidate Drop-Off that had feedback attached). */}
+          {(isCompleted || isDroppedOffWithFeedback) && hasFeedback && !isDynamic && !isStructured && (
             <div className="space-y-4">
               {DEFAULT_FEEDBACK_QUESTIONS.map(q => {
                 const val = interview.feedback.answers?.[q.id];

@@ -2862,13 +2862,18 @@ export default function InterviewsPage() {
                     {
                       label: "View Feedback",
                       onClick: () => openFeedback(iv),
-                      show: isDoneStatus(iv.status) && !!iv.feedback,
+                      // A Candidate Drop-Off can now optionally carry
+                      // feedback for however much happened (see
+                      // markInterviewDroppedOff's own comment) — shown here
+                      // whenever it's actually present, same as Completed/
+                      // Partially Completed.
+                      show: (isDoneStatus(iv.status) || iv.status === "dropped_off") && !!iv.feedback,
                       highlight: true,
                     },
                     {
                       label: "Download Feedback",
                       onClick: () => handleDownloadSingleFeedback(iv),
-                      show: isDoneStatus(iv.status) && !!iv.feedback,
+                      show: (isDoneStatus(iv.status) || iv.status === "dropped_off") && !!iv.feedback,
                     },
                     {
                       label: iv.feedback?.overallRecommendation ? "Edit Feedback" : "Add Feedback",
