@@ -6,7 +6,7 @@ import { useTemplates, usePrograms, useUsers, useVendors } from "../../hooks/que
 import { exportInterviewerStats } from "../../utils/interviewerStatsExport";
 import { countsAsCompletedWork } from "../../utils/interviewCompletionStats";
 import { subscribeToFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
-import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
+import { isFeedbackOverdue, isFeedbackLate } from "../../utils/feedbackDeadline";
 import SkillsSelect from "../../components/SkillsSelect";
 
 // Defaults the report to the current month instead of reading the entire
@@ -239,7 +239,17 @@ export default function InterviewerStatsPage() {
   // Every count column gets its own per-duration breakdown, keyed by
   // minutes (e.g. { 60: 2, 90: 4 }) — Completed and Completed (Resumed)
   // are tracked separately since they're already separate payment buckets.
-  const COUNT_FIELDS = ["completed", "completedResumed", "partiallyCompleted", "cancelled", "noShow", "droppedOff", "declined", "overdueFeedback"];
+  const COUNT_FIELDS = ["completed", "completedResumed", "partiallyCompleted", "cancelled", "noShow", "droppedOff", "declined", "overdueFeedback", "lateFeedback"];
+
+  // Both are payment-impact flags, not just status counts — Overdue means
+  // this interview can't be invoiced at all yet (still unpaid, blocked on
+  // feedback); Late means it WAS invoiced, but at whatever reduced
+  // Completed (Late Feedback) rate the admin configured in Pay Rates
+  // (Settings -> Pay Rates), not the full Completed rate. The trailing
+  // "(-)" is a deliberately plain, scope-agnostic marker that something was
+  // (or will be) deducted here — so this reads the same way to a vendor or
+  // panelist who's never seen the Pay Rate Card as it does to an admin.
+  const DEDUCTION_FIELDS = ["overdueFeedback", "lateFeedback"];
 
   const getRow = (map, email, name) => {
     if (!map.has(email)) {
@@ -269,7 +279,10 @@ export default function InterviewerStatsPage() {
 
   const withDisplays = (row) => {
     const out = { ...row };
-    COUNT_FIELDS.forEach(f => { out[`${f}Display`] = formatBreakdownCell(row[f], row[`${f}ByDuration`]); });
+    COUNT_FIELDS.forEach(f => {
+      const base = formatBreakdownCell(row[f], row[`${f}ByDuration`]);
+      out[`${f}Display`] = DEDUCTION_FIELDS.includes(f) && row[f] > 0 ? `${base} (-)` : base;
+    });
     return out;
   };
 
@@ -288,6 +301,11 @@ export default function InterviewerStatsPage() {
         // a full interview at payment time (see Panelist Interview Count).
         if (iv.resumedFromPartial) bump(row, "completedResumed", iv.duration);
         else bump(row, "completed", iv.duration);
+        // Overlaps with completed/completedResumed above (it's a flag on a
+        // Completed interview, not a separate outcome) — this is what
+        // actually got invoiced at the reduced rate, as opposed to
+        // "overdueFeedback" below which never got invoiced at all yet.
+        if (isFeedbackLate(iv, feedbackDeadlineSettings)) bump(row, "lateFeedback", iv.duration);
       }
       // A partial that's since been resumed (resumedAsInterviewId set) no
       // longer counts here at all — the resumed session is a separate doc
@@ -340,7 +358,7 @@ export default function InterviewerStatsPage() {
       .map(withDisplays)
       .sort((a, b) => a.name.localeCompare(b.name));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtered, overdueFiltered, interviews, usersByEmail, statuses, dateFrom, dateTo, programIds, templateIds, interviewerEmails, vendorIds, durations, templateProgramById]);
+  }, [filtered, overdueFiltered, interviews, usersByEmail, statuses, dateFrom, dateTo, programIds, templateIds, interviewerEmails, vendorIds, durations, templateProgramById, feedbackDeadlineSettings]);
 
   const totals = useMemo(() => {
     const acc = { email: "", name: "" };
@@ -544,7 +562,7 @@ export default function InterviewerStatsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gray-100">
-                {["Interviewer", "Completed", "Completed (Resumed)", "Partially Completed", "Cancelled", "Student No-show", "Candidate Drop-Off", "Declined", "Feedback Overdue"].map((h, i) => (
+                {["Interviewer", "Completed", "Completed (Resumed)", "Partially Completed", "Cancelled", "Student No-show", "Candidate Drop-Off", "Declined", "Feedback Overdue", "Feedback Submitted Late"].map((h, i) => (
                   <th key={i} className={`text-xs font-semibold text-gray-400 uppercase tracking-wide px-4 py-3 ${i === 0 ? "text-left" : "text-right"}`}>
                     {h}
                   </th>
@@ -565,7 +583,8 @@ export default function InterviewerStatsPage() {
                   <td className="px-4 py-3 text-right text-orange-600 whitespace-nowrap">{r.noShowDisplay}</td>
                   <td className="px-4 py-3 text-right text-rose-600 whitespace-nowrap">{r.droppedOffDisplay}</td>
                   <td className="px-4 py-3 text-right text-red-600 whitespace-nowrap">{r.declinedDisplay}</td>
-                  <td className="px-4 py-3 text-right text-red-700 font-bold whitespace-nowrap" title="Still sitting in Scheduled past its own feedback deadline">{r.overdueFeedbackDisplay}</td>
+                  <td className="px-4 py-3 text-right text-red-700 font-bold whitespace-nowrap" title="Still sitting in Scheduled past its own feedback deadline — the (-) marks that this interview can't be invoiced at all until feedback is actually submitted.">{r.overdueFeedbackDisplay}</td>
+                  <td className="px-4 py-3 text-right text-amber-700 font-bold whitespace-nowrap" title="Feedback was submitted after its own deadline — the (-) marks that this was invoiced at the reduced Completed (Late Feedback) rate from Pay Rates, not the full Completed rate.">{r.lateFeedbackDisplay}</td>
                 </tr>
               ))}
             </tbody>
@@ -580,6 +599,7 @@ export default function InterviewerStatsPage() {
                 <td className="px-4 py-3 text-right font-bold text-rose-600 whitespace-nowrap">{totals.droppedOffDisplay}</td>
                 <td className="px-4 py-3 text-right font-bold text-red-600 whitespace-nowrap">{totals.declinedDisplay}</td>
                 <td className="px-4 py-3 text-right font-bold text-red-700 whitespace-nowrap">{totals.overdueFeedbackDisplay}</td>
+                <td className="px-4 py-3 text-right font-bold text-amber-700 whitespace-nowrap">{totals.lateFeedbackDisplay}</td>
               </tr>
             </tfoot>
           </table>
