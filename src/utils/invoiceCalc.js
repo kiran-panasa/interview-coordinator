@@ -1,5 +1,5 @@
 import { PAYABLE_OUTCOMES, LATE_FEEDBACK_OUTCOME } from "../types";
-import { activeRateAsOf } from "./payRateHistory";
+import { activeRateAsOf, missingRateReason } from "./payRateHistory";
 import { isFeedbackLate } from "./feedbackDeadline";
 
 // Shared by every invoice surface (a vendor's own "Invoice" tab and an
@@ -55,7 +55,12 @@ export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
     // Completed with its OWN configured rate becomes its own line item
     // (outcome = LATE_FEEDBACK_OUTCOME) for the same reason; one that falls
     // back to the normal rate just blends into the normal Completed line.
-    const key = `${duration}|${outcome}|${rate ? rate.id : "none"}`;
+    // An UNrated combo is additionally split by programId — otherwise
+    // interviews from two different programs that are both unpriced (e.g.
+    // one simply has no rate at all, the other has a rate but only for a
+    // DIFFERENT program) would silently merge into one "no rate" bucket,
+    // hiding exactly which program is the actual gap.
+    const key = rate ? `${duration}|${outcome}|${rate.id}` : `${duration}|${outcome}|none|${iv.programId || "none"}`;
 
     if (!lineItemsByKey.has(key)) {
       lineItemsByKey.set(key, {
@@ -67,6 +72,10 @@ export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
         // No matching rate card entry — still listed (so an admin notices
         // the gap) rather than silently priced at 0 with no explanation.
         hasRate: !!rate,
+        ...(rate ? {} : {
+          programName: iv.programName || null,
+          missingReason: missingRateReason(payRates, duration, iv.status, iv.interviewerId, iv.programId, asOf),
+        }),
       });
     }
     const line = lineItemsByKey.get(key);

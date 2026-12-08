@@ -96,3 +96,29 @@ export function activeRateAsOf(payRates, duration, outcome, interviewerId, progr
   const pool = specific.length ? specific : candidates;
   return pool.reduce((best, r) => (!best || r.effectiveFrom > best.effectiveFrom) ? r : best, null);
 }
+
+// Diagnoses WHY activeRateAsOf came up empty for one interview, so invoice
+// generation can tell an admin apart these three distinct gaps instead of
+// one blanket "no rate" — each needs a different fix on their end:
+// - "no_rate": nothing's ever been entered for this duration+outcome at
+//   all (for this vendor/interviewer scope) — add one in Pay Rates.
+// - "program_mismatch": a rate exists for this duration+outcome, but only
+//   scoped to OTHER programs (e.g. only Academy/Edge 2.0 configured, but
+//   this interview was for a program like NIAT that was never added) —
+//   add a rate covering this program too, or widen an existing one.
+// - "not_yet_effective": a rate exists and does cover this program, but
+//   its own effectiveFrom is AFTER this interview's date (e.g. the rate
+//   was only entered today, after the interview's month already passed) —
+//   same "never reach back" rule activeRateAsOf itself follows; the admin
+//   needs to backdate that rate's effective date to cover this period.
+export function missingRateReason(payRates, duration, outcome, interviewerId, programId, asOfDate) {
+  const byDurationOutcome = payRates.filter(r =>
+    r.duration === duration && r.outcome === outcome && (!r.interviewerId || r.interviewerId === interviewerId)
+  );
+  if (!byDurationOutcome.length) return "no_rate";
+  const programMatch = byDurationOutcome.filter(r => !r.programIds || !r.programIds.length || r.programIds.includes(programId));
+  if (!programMatch.length) return "program_mismatch";
+  const effective = programMatch.filter(r => r.effectiveFrom <= asOfDate);
+  if (!effective.length) return "not_yet_effective";
+  return "no_rate"; // shouldn't happen (activeRateAsOf would have found one) — falls back to the generic message
+}

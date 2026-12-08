@@ -592,16 +592,20 @@ export default function SettingsPage() {
 
   // ── Pay Rates handlers ─────────────────────────────────────────────────────
   // A rate is never edited in place — this always adds a NEW revision (see
-  // the PayRate type's own comment), effective from today, even when a
-  // current one already exists for this exact cell. Updates local state
-  // directly from the just-written data instead of a full refetchPayRates()
-  // round trip — two cells saved close together (e.g. a 90-min Program
-  // split's two groups entered back to back) used to race: whichever
-  // refetch's network response happened to land LAST won, and could
-  // overwrite the other's just-added rate with a snapshot read before it
-  // existed, making it vanish from the screen despite having saved fine.
+  // the PayRate type's own comment), effective from today by default, even
+  // when a current one already exists for this exact cell — UNLESS data
+  // itself carries an explicit effectiveFrom (PayRatesTab.jsx's RateCell
+  // offers this only for a cell with no existing rate yet, to backdate a
+  // first-time entry so it can still price a month that's already passed —
+  // activeRateAsOf never applies a rate retroactively on its own). Updates
+  // local state directly from the just-written data instead of a full
+  // refetchPayRates() round trip — two cells saved close together (e.g. a
+  // 90-min Program split's two groups entered back to back) used to race:
+  // whichever refetch's network response happened to land LAST won, and
+  // could overwrite the other's just-added rate with a snapshot read before
+  // it existed, making it vanish from the screen despite having saved fine.
   const handleAddPayRate = async (data) => {
-    const effectiveFrom = new Date().toISOString().slice(0, 10);
+    const effectiveFrom = data.effectiveFrom || new Date().toISOString().slice(0, 10);
     const id = await addPayRateRevision(data, currentUser.uid);
     const newRate = {
       id, ...data,
@@ -625,6 +629,12 @@ export default function SettingsPage() {
           ...(data.interviewerId ? { interviewerId: data.interviewerId, interviewerName: data.interviewerName } : {}),
           ...(data.programIds ? { programIds: data.programIds, programNames: data.programNames } : {}),
           duration: data.duration, outcome, amount: Math.round(data.amount * (pct / 100)), percentOfCompleted: pct,
+          // Same effective date as the Completed rate it's derived from —
+          // otherwise a backdated Completed entry would still leave its
+          // auto-filled siblings (No Show, Partially Completed, ...)
+          // starting from today, defeating the backdate for everything but
+          // Completed itself.
+          effectiveFrom,
         };
         const siblingId = await addPayRateRevision(siblingData, currentUser.uid);
         nextPayRates = [...nextPayRates, {

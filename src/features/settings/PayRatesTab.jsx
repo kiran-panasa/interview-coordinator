@@ -87,6 +87,17 @@ function RateCell({ rate, completedAmount, isCompletedColumn, onChange }) {
   const draftFromRate = () => rate ? (rate.percentOfCompleted != null ? `${rate.percentOfCompleted}%` : String(rate.amount)) : "";
   const [draft, setDraft] = useState(draftFromRate);
   const [error, setError] = useState("");
+  const todayIso = () => new Date().toISOString().slice(0, 10);
+  // Only offered for a cell that's never had a rate before — backdating
+  // covers interviews from a month that's already passed by the time the
+  // admin gets around to entering this rate for the very first time
+  // (otherwise invoicing that month always prices at ₹0 — activeRateAsOf
+  // never applies a rate retroactively on its own). A cell being REVISED
+  // keeps defaulting to today with no override, same as always — that's
+  // the "a later rate change never reaches back and reprices already-
+  // worked interviews" guarantee, and only matters once a real rate
+  // already exists to protect.
+  const [effectiveFrom, setEffectiveFrom] = useState(todayIso);
 
   const commit = () => {
     const trimmed = draft.trim();
@@ -99,26 +110,34 @@ function RateCell({ rate, completedAmount, isCompletedColumn, onChange }) {
       const pct = Number(trimmed.slice(0, -1));
       if (isNaN(pct) || pct < 0) { setError("Invalid %"); return; }
       if (completedAmount == null) { setError("Set Completed first"); return; }
-      onChange(Math.round(completedAmount * (pct / 100)), pct);
+      onChange(Math.round(completedAmount * (pct / 100)), pct, rate ? undefined : effectiveFrom);
       setEditing(false); setError("");
       return;
     }
     const next = Number(trimmed);
     if (isNaN(next)) { setError("Invalid"); return; }
     if (rate && next === rate.amount && rate.percentOfCompleted == null) { setEditing(false); return; }
-    onChange(Math.max(0, next), null);
+    onChange(Math.max(0, next), null, rate ? undefined : effectiveFrom);
     setEditing(false); setError("");
   };
 
   if (editing) {
+    // Blur is on the whole group, not each input individually — tabbing/
+    // clicking from the amount into the date field below it is still
+    // "editing", only leaving BOTH commits, so picking a backdate doesn't
+    // get cut off by the amount input's own blur firing first.
     return (
-      <div className="relative">
+      <div className="relative" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) commit(); }}>
         <input autoFocus value={draft}
           onChange={e => { setDraft(e.target.value); setError(""); }}
           onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") { setDraft(draftFromRate()); setEditing(false); setError(""); } }}
-          onBlur={commit}
           placeholder={isCompletedColumn ? "₹" : "₹ or 30%"}
           className={`w-20 text-xs font-bold text-right border-b focus:outline-none bg-transparent ${error ? "border-red-400 text-red-600" : "border-brand-400 text-gray-800"}`} />
+        {!rate && (
+          <input type="date" value={effectiveFrom} title="Effective from — backdate to cover a period that's already passed"
+            onChange={e => setEffectiveFrom(e.target.value)}
+            className="mt-1 w-full text-[10px] text-gray-500 border-b border-gray-200 focus:outline-none bg-transparent" />
+        )}
         {error && <p className="absolute right-0 top-full text-[10px] text-red-500 whitespace-nowrap">{error}</p>}
       </div>
     );
@@ -428,7 +447,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
                         rate={rate}
                         isCompletedColumn={o === "completed"}
                         completedAmount={o === "completed" ? null : (completedRate?.amount ?? null)}
-                        onChange={(amt, pct) => onUpsertCell(duration, o, rate, amt, pct, group)}
+                        onChange={(amt, pct, effectiveFrom) => onUpsertCell(duration, o, rate, amt, pct, group, effectiveFrom)}
                       />
                     </td>
                   );
@@ -468,7 +487,7 @@ function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handle
   // panelist) so each SingleScopeGrid instance's own onChange calls always
   // write with the right interviewerId baked in, without that grid needing
   // to know or pass it back itself.
-  const upsertCellFor = (panelist) => (duration, outcome, existingRate, amount, percentOfCompleted, group) => {
+  const upsertCellFor = (panelist) => (duration, outcome, existingRate, amount, percentOfCompleted, group, effectiveFrom) => {
     if (amount == null) {
       if (existingRate) handleDeletePayRateKey(existingRate.rateKey);
       return;
@@ -478,6 +497,7 @@ function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handle
       ...(percentOfCompleted != null ? { percentOfCompleted } : {}),
       ...(isInvoiced ? {} : { interviewerId: panelist.id, interviewerName: panelist.displayName || panelist.email || "—" }),
       ...(group ? { programIds: group.map(p => p.id), programNames: group.map(p => p.name) } : {}),
+      ...(effectiveFrom ? { effectiveFrom } : {}),
     });
   };
 
