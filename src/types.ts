@@ -914,6 +914,15 @@ export interface Interview {
   // button to carry across whatever they'd filled in before the candidate
   // left, absent for the plain "nothing to evaluate" case.
   dropOffReason?: string;
+  // "YYYY-MM-DD", IST — set by reopenNoShowInterview/
+  // reopenCancelledInterview/reopenDroppedOffInterview (api/interviews.ts)
+  // to the reopen date, whenever any of them resets status back to
+  // "scheduled". isFeedbackOverdue/isFeedbackLate (utils/feedbackDeadline.js)
+  // use this instead of scheduledDate once set, so a feedback deadline tied
+  // to the interview's original (possibly long-past) date doesn't brand a
+  // reopened interview "overdue" the instant it's reopened, or a promptly-
+  // submitted feedback afterward as "late" through no fault of the panelist.
+  feedbackDeadlineBaseDate?: string;
   // Set when an admin overrides the status after auditing the recording/
   // transcript — e.g. a panelist marked "Completed" but the call only ran
   // a few minutes before the candidate dropped (see correctInterviewStatus

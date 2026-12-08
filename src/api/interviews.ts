@@ -4,6 +4,7 @@ import {
   query, where, orderBy, onSnapshot, writeBatch, setDoc, runTransaction, limit, getCountFromServer,
 } from "firebase/firestore";
 import { parseInterviewStart } from "../utils/dates";
+import { todayIsoIST } from "../utils/feedbackDeadline";
 import { findBlockedDateFor } from "./blockedDates";
 import { reportFirestoreListenerError } from "../utils/firestoreSubscribe";
 import { getTemplates } from "./templates";
@@ -423,6 +424,10 @@ export async function reopenNoShowInterview(interviewId: string): Promise<void> 
     status:              "scheduled",
     candidateJoined:     null,
     attendanceMarkedAt:  null,
+    // Feedback is now due from TODAY, not the interview's original (likely
+    // long-past) scheduledDate — see feedbackDeadlineBaseDate's own comment
+    // in utils/feedbackDeadline.js.
+    feedbackDeadlineBaseDate: todayIsoIST(),
     updatedAt:           new Date().toISOString(),
   });
 }
@@ -449,6 +454,7 @@ export async function reopenCancelledInterview(interviewId: string): Promise<voi
     rescheduledTo:      deleteField(),
     candidateJoined:    null,
     attendanceMarkedAt: null,
+    feedbackDeadlineBaseDate: todayIsoIST(),
     updatedAt:          new Date().toISOString(),
   });
 }
@@ -465,6 +471,7 @@ export async function reopenDroppedOffInterview(interviewId: string): Promise<vo
     dropOffReason:      deleteField(),
     candidateJoined:    null,
     attendanceMarkedAt: null,
+    feedbackDeadlineBaseDate: todayIsoIST(),
     updatedAt:          new Date().toISOString(),
   });
 }
