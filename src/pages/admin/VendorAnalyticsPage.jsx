@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
   PieChart, Users, CalendarClock, CheckCircle2, Hourglass, RefreshCw,
@@ -254,17 +254,6 @@ export default function VendorAnalyticsPage() {
   const [monthGranularity, setMonthGranularity]  = useState("week"); // week | day
   const [overallGranularity, setOverallGranularity] = useState("quarter"); // year | quarter | month
   const [overallYear, setOverallYear] = useState(() => new Date().getFullYear());
-  // The comparison table's first (sticky-left) column's rendered width, in
-  // px — measured live off the DOM node rather than hardcoded, since it
-  // varies with how long each vendor/panelist's name is. Compare by
-  // Panelist's second identity column ("Vendor") positions itself at
-  // exactly this offset so it sticks right alongside the first one instead
-  // of overlapping it. The ResizeObserver effect that actually measures it
-  // sits further down, once `rowsPagination` (one of its dependencies)
-  // exists.
-  const identityColRef = useRef(null);
-  const [identityColWidth, setIdentityColWidth] = useState(0);
-
   const periodRange = period === "day" ? dayRange(dayOffset)
     : period === "week" ? weekRange(weekOffset)
     : period === "month" ? monthRange(monthOffset)
@@ -664,16 +653,6 @@ export default function VendorAnalyticsPage() {
 
   const rowsPagination = usePagination(sortedRows, 10);
 
-  useEffect(() => {
-    const el = identityColRef.current;
-    if (!el) return undefined;
-    const update = () => setIdentityColWidth(el.offsetWidth);
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [compareBy, rowsPagination.paged]);
-
   const toggleSort = (field) => {
     if (sortBy === field) setSortDir(d => d === "desc" ? "asc" : "desc");
     else { setSortBy(field); setSortDir("desc"); }
@@ -1037,7 +1016,15 @@ export default function VendorAnalyticsPage() {
                    own column headers, so the row reads at a glance instead
                    of as a wall of uniform gray text. */}
                 <tr className="border-b-2 border-gray-100">
-                  <th ref={identityColRef} className={`sticky left-0 top-0 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-30 border-b-2 ${ACCENT.identity.border} ${ACCENT.identity.text}`}>
+                  {/* Fixed width (not auto/content-measured) is deliberate —
+                     a sticky table cell's width has to be known up front,
+                     not derived from its own content, for the SECOND sticky
+                     column (Panelist tab's "Vendor") to reliably align right
+                     after it. An auto-sized first column left Chrome's table
+                     layout and this header cell's sticky box disagreeing on
+                     where that second column actually started, visibly
+                     overlapping the two header labels. */}
+                  <th className={`sticky left-0 top-0 w-56 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-30 border-b-2 ${ACCENT.identity.border} ${ACCENT.identity.text}`}>
                     {compareBy === "vendor" ? "Vendor" : "Panelist"}
                   </th>
                   {compareBy === "vendor" ? (
@@ -1053,12 +1040,11 @@ export default function VendorAnalyticsPage() {
                     </>
                   ) : (
                     // Sticky alongside the Panelist column (not just the
-                    // header's own top-stickiness) — `identityColWidth` is
-                    // measured live off that first column (see the ResizeObserver
-                    // effect below) rather than a hardcoded offset, since its
-                    // width varies with how long each panelist's name is.
-                    <th className={`sticky top-0 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-20 border-b-2 ${ACCENT.panelists.border} ${ACCENT.panelists.text}`}
-                      style={{ left: identityColWidth }}>Vendor</th>
+                    // header's own top-stickiness) — left-56 matches the
+                    // Panelist column's own fixed w-56 exactly, so this one
+                    // sticks right up against it instead of overlapping or
+                    // leaving a gap.
+                    <th className={`sticky top-0 left-56 w-44 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-20 border-b-2 ${ACCENT.panelists.border} ${ACCENT.panelists.text}`}>Vendor</th>
                   )}
                   <SortableHeader field="scheduled" label="Scheduled" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.scheduled} />
                   <SortableHeader field="completed" label="Completed" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.completed} />
@@ -1090,12 +1076,12 @@ export default function VendorAnalyticsPage() {
                       // none of which are sticky) show through as a visible
                       // ghost behind the panelist/vendor name while scrolling.
                       className={`transition-colors ${idx % 2 === 1 ? "bg-gray-50" : "bg-white"} hover:bg-gray-100`}>
-                      <td className="sticky left-0 z-10 bg-inherit px-4 py-3 font-semibold text-gray-900 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
+                      <td className="sticky left-0 z-10 w-56 bg-inherit px-4 py-3 font-semibold text-gray-900">
+                        <div className="flex items-center gap-2 min-w-0">
                           <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${avatarColor(r.key)}`}>
                             {initials(r.name)}
                           </span>
-                          {r.name}
+                          <span className="truncate" title={r.name}>{r.name}</span>
                         </div>
                       </td>
                       {compareBy === "vendor" ? (
@@ -1106,7 +1092,7 @@ export default function VendorAnalyticsPage() {
                           <td className="px-4 py-3 text-right text-cyan-700">{r.unutilizedSlots}</td>
                         </>
                       ) : (
-                        <td className="sticky z-10 bg-inherit px-4 py-3 text-gray-600 whitespace-nowrap" style={{ left: identityColWidth }}>{r.vendorName}</td>
+                        <td className="sticky left-56 z-10 w-44 bg-inherit px-4 py-3 text-gray-600 truncate" title={r.vendorName}>{r.vendorName}</td>
                       )}
                       <td className="px-4 py-3 text-right font-semibold text-blue-700">{r.scheduled}</td>
                       <td className="px-4 py-3 text-right font-semibold text-emerald-600">{r.completed}</td>
@@ -1126,7 +1112,7 @@ export default function VendorAnalyticsPage() {
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-gray-200 bg-gray-50/80 font-bold">
-                  <td className="sticky left-0 z-10 bg-gray-50 px-4 py-3 text-gray-900">Total</td>
+                  <td className="sticky left-0 z-10 w-56 bg-gray-50 px-4 py-3 text-gray-900">Total</td>
                   {compareBy === "vendor" ? (
                     <>
                       <td className="px-4 py-3 text-right text-gray-700">{totalPanelists}</td>
@@ -1135,7 +1121,7 @@ export default function VendorAnalyticsPage() {
                       <td className="px-4 py-3 text-right text-cyan-700">{totalUnutilizedSlots}</td>
                     </>
                   ) : (
-                    <td className="sticky z-10 bg-gray-50 px-4 py-3 text-right text-gray-400" style={{ left: identityColWidth }}>—</td>
+                    <td className="sticky left-56 z-10 w-44 bg-gray-50 px-4 py-3 text-right text-gray-400">—</td>
                   )}
                   <td className="px-4 py-3 text-right text-blue-700">{totals.scheduled}</td>
                   <td className="px-4 py-3 text-right text-emerald-600">{totals.completed}</td>
