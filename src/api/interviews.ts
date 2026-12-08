@@ -245,7 +245,12 @@ export async function createInterview(
     ...(await withVendorId(await withProgramInfo(await withCandidateUid(rest)))),
     status: status || "pending_acceptance",
     createdAt: new Date().toISOString(),
+    // Set at creation too, so a brand-new interview is picked up by
+    // "changed since lastSyncTime" syncs (Edge, Academy) without waiting
+    // for its first edit.
+    updatedAt: new Date().toISOString(),
   });
+  pushToEdgeIfApplicable(ref.id);
   return ref.id;
 }
 
@@ -269,6 +274,7 @@ export async function updateInterview(
   await updateDoc(doc(db, "interviews", id), {
     ...withVendor, updatedAt: new Date().toISOString(),
   });
+  if (EDGE_RELEVANT_FIELDS.some(f => f in data)) pushToEdgeIfApplicable(id);
 }
 
 export async function deleteInterview(id: string): Promise<void> {
@@ -302,6 +308,7 @@ export async function markInterviewCancelled(
     cancelledBy: opts?.cancelledBy || deleteField(),
     updatedAt: new Date().toISOString(),
   });
+  pushToEdgeIfApplicable(id);
 }
 
 // Points the OLD, now-cancelled interview at whichever NEW interview the
@@ -363,6 +370,7 @@ export async function markCandidateAttendance(
     update.feedbackDraft = deleteField();
   }
   await updateDoc(doc(db, "interviews", interviewId), update);
+  if (!joined) pushToEdgeIfApplicable(interviewId);
 }
 
 // Admin's direct "Mark No-show" (InterviewsPage.jsx) — same end state as
@@ -381,6 +389,7 @@ export async function markInterviewNoShow(interviewId: string): Promise<void> {
     feedbackDraft:      deleteField(),
     updatedAt:          new Date().toISOString(),
   });
+  pushToEdgeIfApplicable(interviewId);
 }
 
 // A third outcome alongside no-show and partially-completed — the candidate
@@ -410,6 +419,7 @@ export async function markInterviewDroppedOff(
     updatedAt:          new Date().toISOString(),
     ...extraFields,
   });
+  pushToEdgeIfApplicable(interviewId);
 }
 
 // Admin-only recovery for the "candidate was marked no-show but then
@@ -430,6 +440,7 @@ export async function reopenNoShowInterview(interviewId: string): Promise<void> 
     feedbackDeadlineBaseDate: todayIsoIST(),
     updatedAt:           new Date().toISOString(),
   });
+  pushToEdgeIfApplicable(interviewId);
 }
 
 // Admin-only recovery for "the candidate cancelled before the panelist
@@ -457,6 +468,7 @@ export async function reopenCancelledInterview(interviewId: string): Promise<voi
     feedbackDeadlineBaseDate: todayIsoIST(),
     updatedAt:          new Date().toISOString(),
   });
+  pushToEdgeIfApplicable(interviewId);
 }
 
 // Admin-only recovery for "this wasn't really a drop-off, there's more to
@@ -474,6 +486,7 @@ export async function reopenDroppedOffInterview(interviewId: string): Promise<vo
     feedbackDeadlineBaseDate: todayIsoIST(),
     updatedAt:          new Date().toISOString(),
   });
+  pushToEdgeIfApplicable(interviewId);
 }
 
 export async function saveFeedbackDraft(id: string, feedback: Record<string, unknown>): Promise<void> {
@@ -481,6 +494,7 @@ export async function saveFeedbackDraft(id: string, feedback: Record<string, unk
     feedback: { ...feedback, submittedAt: new Date().toISOString() },
     updatedAt: new Date().toISOString(),
   });
+  pushToEdgeIfApplicable(id);
 }
 
 // Autosaved, unvalidated in-progress evaluation input — distinct from `feedback`,
@@ -509,6 +523,27 @@ async function pushToAcademyIfApplicable(interviewId: string) {
   } catch (err) {
     console.error("Failed to push completed interview to Academy Nexus:", err);
   }
+}
+
+// Automatic Edge results sync: sends this interview's CURRENT result to the
+// Edge portal (see api/push-edge-result.js). Called after every write that
+// can change what Edge shows — status, feedback, recording/transcript link.
+// Fire-and-forget: the server decides whether it's an Edge 2.0 interview
+// (others are skipped), and a missed push is recovered by Edge's own
+// "Sync results" button (api/sync/edge-results.js), so a failure here
+// never blocks the action that triggered it.
+const EDGE_RELEVANT_FIELDS = ["status", "feedback", "meetingRecordingUrl", "transcriptUrl", "templateId", "candidateUid"];
+
+function pushToEdgeIfApplicable(interviewId: string) {
+  (async () => {
+    const idToken = await auth.currentUser?.getIdToken();
+    if (!idToken) return;
+    await fetch("/api/push-edge-result", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+      body: JSON.stringify({ interviewId }),
+    });
+  })().catch(err => console.error("Failed to push interview result to Edge:", err));
 }
 
 export interface ScheduleInterviewResult {
@@ -706,6 +741,7 @@ async function completeInterview(
     updatedAt: new Date().toISOString(),
   });
   pushToAcademyIfApplicable(id);
+  pushToEdgeIfApplicable(id);
 }
 
 export async function markInterviewCompleted(
@@ -753,6 +789,7 @@ export async function correctInterviewStatus(
   if (newStatus === "partially_completed") fields.partialCompletionReason = reason;
   if (newStatus === "dropped_off") fields.dropOffReason = reason;
   await updateDoc(doc(db, "interviews", id), fields);
+  pushToEdgeIfApplicable(id);
 }
 
 export async function submitFeedback(id: string, feedback: Record<string, unknown>): Promise<void> {
@@ -1068,6 +1105,7 @@ export async function importScheduledInterview(
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
+  pushToEdgeIfApplicable(ref.id);
   return ref.id;
 }
 
@@ -1093,6 +1131,7 @@ export async function importCompletedInterview(
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
+  pushToEdgeIfApplicable(ref.id);
   return ref.id;
 }
 
