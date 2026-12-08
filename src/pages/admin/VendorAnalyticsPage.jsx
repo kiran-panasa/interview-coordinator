@@ -1082,7 +1082,14 @@ export default function VendorAnalyticsPage() {
                 {rowsPagination.paged.map((r, idx) => {
                   return (
                     <tr key={r.key}
-                      className={`transition-colors ${idx % 2 === 1 ? "bg-gray-50/40" : "bg-white"} hover:bg-gray-100/60`}>
+                      // Solid colors, not the translucent bg-gray-50/40 +
+                      // hover:bg-gray-100/60 this used to be — the sticky
+                      // identity column(s) below use bg-inherit to pick up
+                      // this exact color, and a translucent background lets
+                      // whatever's scrolled underneath (every OTHER column,
+                      // none of which are sticky) show through as a visible
+                      // ghost behind the panelist/vendor name while scrolling.
+                      className={`transition-colors ${idx % 2 === 1 ? "bg-gray-50" : "bg-white"} hover:bg-gray-100`}>
                       <td className="sticky left-0 z-10 bg-inherit px-4 py-3 font-semibold text-gray-900 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${avatarColor(r.key)}`}>
