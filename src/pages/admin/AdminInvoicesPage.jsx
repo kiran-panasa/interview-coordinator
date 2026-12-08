@@ -13,6 +13,7 @@ import { computeInvoice } from "../../utils/invoiceCalc";
 import { openInvoicePrintWindow } from "../../utils/invoiceDocument";
 import { formatDate } from "../../utils/dates";
 import Toast from "../../components/Toast";
+import Modal from "../../components/Modal";
 import InvoiceBreakdown from "../../features/interviews/InvoiceBreakdown";
 
 const NO_VENDOR_ID = "__none__";
@@ -318,47 +319,47 @@ function InvoiceRow({ inv, label, icon: Icon, onMarkProcessed, onDelete }) {
   const [open, setOpen] = useState(false);
   const status = inv.status || "pending_confirmation";
   return (
-    <Card className="overflow-hidden">
-      <div role="button" tabIndex={0} onClick={() => setOpen(o => !o)}
-        onKeyDown={e => { if (e.key === "Enter") setOpen(o => !o); }}
-        className="p-4 flex items-center justify-between gap-3 flex-wrap cursor-pointer hover:bg-gray-50/60 transition-colors">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Icon className="w-4 h-4 text-gray-400 flex-shrink-0" />
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-gray-800 truncate">{label}</p>
-            <p className="text-xs text-gray-400 mt-0.5">Generated {formatDate(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
+    <>
+      <Card className="overflow-hidden">
+        <div role="button" tabIndex={0} onClick={() => setOpen(true)}
+          onKeyDown={e => { if (e.key === "Enter") setOpen(true); }}
+          className="p-4 flex items-center justify-between gap-3 flex-wrap cursor-pointer hover:bg-gray-50/60 transition-colors">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Icon className="w-4 h-4 text-gray-400 flex-shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-gray-800 truncate">{label}</p>
+              <p className="text-xs text-gray-400 mt-0.5">Generated {formatDate(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
+            </div>
+            <span className={`flex-shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
+              status === "processed" ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                : status === "confirmed" ? "bg-brand-50 text-brand-700 ring-brand-200"
+                : "bg-amber-50 text-amber-700 ring-amber-200"
+            }`}>
+              {status === "processed" ? "Processed" : status === "confirmed" ? "Confirmed" : "Pending confirmation"}
+            </span>
           </div>
-          <span className={`flex-shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
-            status === "processed" ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
-              : status === "confirmed" ? "bg-brand-50 text-brand-700 ring-brand-200"
-              : "bg-amber-50 text-amber-700 ring-amber-200"
-          }`}>
-            {status === "processed" ? "Processed" : status === "confirmed" ? "Confirmed" : "Pending confirmation"}
-          </span>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <p className="text-base font-bold text-gray-900">₹{inv.total.toLocaleString("en-IN")}</p>
-          {status === "confirmed" && (
-            <button onClick={e => { e.stopPropagation(); onMarkProcessed(inv); }}
-              className="flex items-center gap-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-full px-3 py-1.5 hover:bg-emerald-700 transition-colors">
-              <Check className="w-3.5 h-3.5" /> Mark Processed
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <p className="text-base font-bold text-gray-900">₹{inv.total.toLocaleString("en-IN")}</p>
+            {status === "confirmed" && (
+              <button onClick={e => { e.stopPropagation(); onMarkProcessed(inv); }}
+                className="flex items-center gap-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-full px-3 py-1.5 hover:bg-emerald-700 transition-colors">
+                <Check className="w-3.5 h-3.5" /> Mark Processed
+              </button>
+            )}
+            <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv); }}
+              className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
+              <Printer className="w-3.5 h-3.5" /> Print / PDF
             </button>
-          )}
-          <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv); }}
-            className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
-            <Printer className="w-3.5 h-3.5" /> Print / PDF
-          </button>
-          <button onClick={e => { e.stopPropagation(); onDelete(inv); }} title="Delete this invoice"
-            className="p-1.5 text-gray-300 hover:text-red-500 transition-colors">
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+            <button onClick={e => { e.stopPropagation(); onDelete(inv); }} title="Delete this invoice"
+              className="p-1.5 text-gray-300 hover:text-red-500 transition-colors">
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
-      </div>
-      {open && (
-        <div className="px-4 pb-4 border-t border-gray-100 pt-4">
-          <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total} />
-        </div>
-      )}
-    </Card>
+      </Card>
+      <Modal open={open} onClose={() => setOpen(false)} title={label} wide>
+        <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total} />
+      </Modal>
+    </>
   );
 }
