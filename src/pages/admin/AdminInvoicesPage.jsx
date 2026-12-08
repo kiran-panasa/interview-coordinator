@@ -358,7 +358,7 @@ function InvoiceRow({ inv, label, icon: Icon, onMarkProcessed, onDelete }) {
         </div>
       </Card>
       <Modal open={open} onClose={() => setOpen(false)} title={label} wide>
-        <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total} />
+        <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total} showPanelists={false} />
       </Modal>
     </>
   );

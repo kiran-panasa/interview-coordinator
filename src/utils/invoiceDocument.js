@@ -32,39 +32,35 @@ const OUTCOME_LABEL = {
   completed_late: "Completed (Late Feedback)",
 };
 
+// Mirrors InvoiceBreakdown.jsx's own MISSING_REASON_LABELS — see
+// missingRateReason (payRateHistory.js) for what each actually means.
+// Absent (older, already-frozen invoices generated before this was
+// tracked) just shows the plain "no rate set" text with no reason.
+const MISSING_REASON_LABEL = {
+  no_rate: "no rate configured",
+  program_mismatch: "no rate covers this program",
+  not_yet_effective: "rate starts after this interview's date",
+};
+
 function lineItemsTable(lineItems, total) {
+  const showsProgramColumn = lineItems.some(l => l.programName);
   const rows = lineItems.map(l => `
     <tr>
       <td>${l.duration} min</td>
       <td>${OUTCOME_LABEL[l.outcome] || l.outcome}</td>
+      ${showsProgramColumn ? `<td>${esc(l.programName || "—")}</td>` : ""}
       <td class="num">${l.count}</td>
-      <td class="num">${l.hasRate ? `₹${l.rate.toLocaleString("en-IN")}` : `<span class="missing">no rate set</span>`}</td>
+      <td class="num">${l.hasRate ? `₹${l.rate.toLocaleString("en-IN")}`
+        : `<span class="missing">${l.missingReason ? esc(MISSING_REASON_LABEL[l.missingReason] || l.missingReason) : "no rate set"}</span>`}</td>
       <td class="num">₹${l.subtotal.toLocaleString("en-IN")}</td>
     </tr>`).join("");
   return `
     <h2>Breakdown</h2>
     <table>
-      <thead><tr><th>Duration</th><th>Outcome</th><th class="num">Count</th><th class="num">Rate</th><th class="num">Subtotal</th></tr></thead>
+      <thead><tr><th>Duration</th><th>Outcome</th>${showsProgramColumn ? "<th>Program</th>" : ""}<th class="num">Count</th><th class="num">Rate</th><th class="num">Subtotal</th></tr></thead>
       <tbody>${rows}
-        <tr class="total-row"><td colspan="4">Total</td><td class="num">₹${total.toLocaleString("en-IN")}</td></tr>
+        <tr class="total-row"><td colspan="${showsProgramColumn ? 5 : 4}">Total</td><td class="num">₹${total.toLocaleString("en-IN")}</td></tr>
       </tbody>
-    </table>`;
-}
-
-function panelistTable(panelists, lineItems) {
-  if (!panelists || !panelists.length) return "";
-  const outcomeColumns = [...new Set(lineItems.map(l => l.outcome))];
-  const rows = panelists.map(p => `
-    <tr>
-      <td>${esc(p.interviewerName)}</td>
-      ${outcomeColumns.map(o => `<td class="num">${p.countsByOutcome[o] || 0}</td>`).join("")}
-      <td class="num">₹${p.total.toLocaleString("en-IN")}</td>
-    </tr>`).join("");
-  return `
-    <h2>By Panelist</h2>
-    <table>
-      <thead><tr><th>Panelist</th>${outcomeColumns.map(o => `<th class="num">${OUTCOME_LABEL[o] || o}</th>`).join("")}<th class="num">Total</th></tr></thead>
-      <tbody>${rows}</tbody>
     </table>`;
 }
 
@@ -83,7 +79,6 @@ export function openInvoicePrintWindow(invoice) {
       </div>
     </div>
     ${lineItemsTable(invoice.lineItems, invoice.total)}
-    ${invoice.scope === "vendor" ? panelistTable(invoice.panelists, invoice.lineItems) : ""}
   `;
   w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><title>Invoice — ${esc(billedTo)}</title><style>${STYLES}</style></head><body>${body}<script>window.onload=function(){setTimeout(function(){window.print();},400);}<\/script></body></html>`);
   w.document.close();
