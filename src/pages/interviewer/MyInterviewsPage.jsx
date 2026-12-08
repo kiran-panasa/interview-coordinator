@@ -5,6 +5,8 @@ import { motion } from "framer-motion";
 import { CalendarClock, MessageSquare } from "lucide-react";
 import { useAuth } from "../../AuthContext";
 import { useInterviewerInterviews } from "../../hooks/subscriptions";
+import { subscribeToFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
+import { isFeedbackOverdue, isFeedbackLate } from "../../utils/feedbackDeadline";
 import Badge from "../../components/Badge";
 import Pagination from "../../components/Pagination";
 import JoinFromLaptopModal from "../../components/JoinFromLaptopModal";
@@ -33,6 +35,8 @@ const fadeUp = {
 export default function MyInterviewsPage() {
   const { userProfile } = useAuth();
   const interviews = useInterviewerInterviews(userProfile?.email, userProfile?.id);
+  const [feedbackDeadlineSettings, setFeedbackDeadlineSettings] = useState(null);
+  useEffect(() => subscribeToFeedbackDeadlineSettings(setFeedbackDeadlineSettings), []);
   const [searchParams] = useSearchParams();
   const highlightId = searchParams.get("highlight");
   // A notification click can point at a cancelled/old interview that the
@@ -218,6 +222,12 @@ export default function MyInterviewsPage() {
                       Mark attendance
                     </span>
                   )}
+                  {isFeedbackOverdue(i, feedbackDeadlineSettings) && (
+                    <p className="text-[11px] text-red-600 mt-1 font-bold">Feedback Overdue</p>
+                  )}
+                  {isFeedbackLate(i, feedbackDeadlineSettings) && (
+                    <p className="text-[11px] text-amber-600 mt-1 font-bold">Feedback Submitted Late</p>
+                  )}
                   <div className="mt-2.5 flex items-center gap-3">
                     {i.meetLink && i.status === "scheduled" && (
                       <a href={i.meetLink} target="_blank" rel="noreferrer" onClick={(e) => handleJoinMeet(e, i.meetLink)}
@@ -277,6 +287,12 @@ export default function MyInterviewsPage() {
                         <span className="ml-1.5 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full whitespace-nowrap">
                           Mark attendance
                         </span>
+                      )}
+                      {isFeedbackOverdue(i, feedbackDeadlineSettings) && (
+                        <p className="text-[11px] text-red-600 mt-1 font-bold">Feedback Overdue</p>
+                      )}
+                      {isFeedbackLate(i, feedbackDeadlineSettings) && (
+                        <p className="text-[11px] text-amber-600 mt-1 font-bold">Feedback Submitted Late</p>
                       )}
                     </td>
                     <td className="px-4 py-3 max-w-[18rem]">
