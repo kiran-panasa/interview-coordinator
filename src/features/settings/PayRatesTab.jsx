@@ -19,6 +19,7 @@ const DEFAULT_DURATIONS = [60, 90];
 // entry that didn't happen.
 export function RowHistoryButton({ payRates, duration, groupLabel, groupIds, outcomes, interviewerId, onBackdate }) {
   const [open, setOpen] = useState(false);
+  const [backdating, setBackdating] = useState(false);
   const [anchorRef, style] = usePopoverPlacement(open);
   const periods = buildRowHistory(payRates, duration, groupIds, outcomes, interviewerId);
   if (!periods.length) return null;
@@ -63,20 +64,29 @@ export function RowHistoryButton({ payRates, duration, groupLabel, groupIds, out
                       {p.to ? (
                         `${p.from} – ${p.to}`
                       ) : isOnlyPeriod && onBackdate ? (
-                        // The current/only period's own start date isn't
-                        // meaningful yet when nothing's ever been revised —
-                        // just says when this row was first typed in, not a
-                        // real change — so it's editable in place (the one
-                        // exception to "never edit a rate in place", see
-                        // updatePayRatesEffectiveFrom's own comment): lets an
-                        // admin backdate a rate they already entered (e.g.
-                        // defaulted to "today" before this control existed)
-                        // without deleting and re-typing it. Once a real
-                        // revision exists (a 2nd period), this disappears —
-                        // that start date becomes real history instead.
-                        <input type="date" defaultValue={p.from} title="Backdate — this row has never actually been revised yet"
-                          onChange={e => e.target.value && onBackdate(rowRateIds, e.target.value)}
-                          className="text-[11px] text-gray-500 border-b border-dashed border-gray-300 focus:outline-none focus:border-brand-400 bg-transparent" />
+                        backdating ? (
+                          <input type="date" autoFocus defaultValue={p.from} title="Backdate — this row has never actually been revised yet"
+                            onBlur={() => setBackdating(false)}
+                            onChange={e => { if (e.target.value) onBackdate(rowRateIds, e.target.value); setBackdating(false); }}
+                            className="text-[11px] text-gray-500 border-b border-dashed border-gray-300 focus:outline-none focus:border-brand-400 bg-transparent" />
+                        ) : (
+                          // The current/only period just says "Ongoing" —
+                          // its own start date isn't meaningful yet when
+                          // nothing's ever been revised (just says when this
+                          // row was first typed in, not a real change).
+                          // Clicking it is the one exception to "never edit
+                          // a rate in place" (see updatePayRatesEffectiveFrom's
+                          // own comment): lets an admin backdate a rate they
+                          // already entered (e.g. defaulted to today before
+                          // this control existed) without deleting and
+                          // re-typing it. Once a real revision exists (a 2nd
+                          // period), this disappears — that start date
+                          // becomes real history instead.
+                          <button onClick={() => setBackdating(true)} title="Click to backdate — this row has never actually been revised yet"
+                            className="underline decoration-dashed decoration-gray-300 underline-offset-2 hover:text-brand-600 hover:decoration-brand-400">
+                            Ongoing
+                          </button>
+                        )
                       ) : (
                         `${p.from} – ongoing`
                       )}
