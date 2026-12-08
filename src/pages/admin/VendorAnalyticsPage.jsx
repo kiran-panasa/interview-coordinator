@@ -254,10 +254,16 @@ export default function VendorAnalyticsPage() {
   const [monthGranularity, setMonthGranularity]  = useState("week"); // week | day
   const [overallGranularity, setOverallGranularity] = useState("quarter"); // year | quarter | month
   const [overallYear, setOverallYear] = useState(() => new Date().getFullYear());
-  // Backs the floating horizontal scrollbar for the wide comparison table
-  // further down (see FloatingHScrollbar) — not state, just a handle to the
-  // actual scrollable DOM node.
-  const tableScrollRef = useRef(null);
+  // The comparison table's first (sticky-left) column's rendered width, in
+  // px — measured live off the DOM node rather than hardcoded, since it
+  // varies with how long each vendor/panelist's name is. Compare by
+  // Panelist's second identity column ("Vendor") positions itself at
+  // exactly this offset so it sticks right alongside the first one instead
+  // of overlapping it. The ResizeObserver effect that actually measures it
+  // sits further down, once `rowsPagination` (one of its dependencies)
+  // exists.
+  const identityColRef = useRef(null);
+  const [identityColWidth, setIdentityColWidth] = useState(0);
 
   const periodRange = period === "day" ? dayRange(dayOffset)
     : period === "week" ? weekRange(weekOffset)
@@ -658,6 +664,16 @@ export default function VendorAnalyticsPage() {
 
   const rowsPagination = usePagination(sortedRows, 10);
 
+  useEffect(() => {
+    const el = identityColRef.current;
+    if (!el) return undefined;
+    const update = () => setIdentityColWidth(el.offsetWidth);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [compareBy, rowsPagination.paged]);
+
   const toggleSort = (field) => {
     if (sortBy === field) setSortDir(d => d === "desc" ? "asc" : "desc");
     else { setSortBy(field); setSortDir("desc"); }
@@ -1002,7 +1018,14 @@ export default function VendorAnalyticsPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto" ref={tableScrollRef}>
+          // Bounded height (not just overflow-x) is what lets BOTH the header
+          // row and this box's own scrollbars stay reachable — a tall,
+          // unbounded table pushes its native horizontal scrollbar below the
+          // last row, off-screen, and "position: sticky" on the header never
+          // actually engages (nothing to scroll past within an unbounded
+          // box). This also means the table now carries its own internal
+          // down-scroll, not just the page's.
+          <div className="overflow-auto max-h-[65vh]">
             <table className="w-full text-sm">
               <thead>
                 {/* Colored bottom border + tinted label per column, each
@@ -1014,7 +1037,7 @@ export default function VendorAnalyticsPage() {
                    own column headers, so the row reads at a glance instead
                    of as a wall of uniform gray text. */}
                 <tr className="border-b-2 border-gray-100">
-                  <th className={`sticky left-0 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-10 border-b-2 ${ACCENT.identity.border} ${ACCENT.identity.text}`}>
+                  <th ref={identityColRef} className={`sticky left-0 top-0 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-30 border-b-2 ${ACCENT.identity.border} ${ACCENT.identity.text}`}>
                     {compareBy === "vendor" ? "Vendor" : "Panelist"}
                   </th>
                   {compareBy === "vendor" ? (
@@ -1029,14 +1052,20 @@ export default function VendorAnalyticsPage() {
                         title="Of those, how many never got booked into an interview." />
                     </>
                   ) : (
-                    <th className={`text-left text-xs font-bold uppercase tracking-wide px-4 py-3 border-b-2 ${ACCENT.panelists.border} ${ACCENT.panelists.text}`}>Vendor</th>
+                    // Sticky alongside the Panelist column (not just the
+                    // header's own top-stickiness) — `identityColWidth` is
+                    // measured live off that first column (see the ResizeObserver
+                    // effect below) rather than a hardcoded offset, since its
+                    // width varies with how long each panelist's name is.
+                    <th className={`sticky top-0 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-20 border-b-2 ${ACCENT.panelists.border} ${ACCENT.panelists.text}`}
+                      style={{ left: identityColWidth }}>Vendor</th>
                   )}
                   <SortableHeader field="scheduled" label="Scheduled" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.scheduled} />
                   <SortableHeader field="completed" label="Completed" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.completed} />
                   <SortableHeader field="completionRate" label="Completion" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} align="right" accent={ACCENT.completed} />
-                  <th className={`text-right text-xs font-bold uppercase tracking-wide px-4 py-3 whitespace-nowrap border-b-2 ${ACCENT.partial.border} ${ACCENT.partial.text}`}>Partial</th>
-                  <th className={`text-right text-xs font-bold uppercase tracking-wide px-4 py-3 whitespace-nowrap border-b-2 ${ACCENT.rescheduled.border} ${ACCENT.rescheduled.text}`}>Rescheduled</th>
-                  <th className={`text-right text-xs font-bold uppercase tracking-wide px-4 py-3 whitespace-nowrap border-b-2 ${ACCENT.cancelled.border} ${ACCENT.cancelled.text}`}
+                  <th className={`sticky top-0 z-20 bg-white text-right text-xs font-bold uppercase tracking-wide px-4 py-3 whitespace-nowrap border-b-2 ${ACCENT.partial.border} ${ACCENT.partial.text}`}>Partial</th>
+                  <th className={`sticky top-0 z-20 bg-white text-right text-xs font-bold uppercase tracking-wide px-4 py-3 whitespace-nowrap border-b-2 ${ACCENT.rescheduled.border} ${ACCENT.rescheduled.text}`}>Rescheduled</th>
+                  <th className={`sticky top-0 z-20 bg-white text-right text-xs font-bold uppercase tracking-wide px-4 py-3 whitespace-nowrap border-b-2 ${ACCENT.cancelled.border} ${ACCENT.cancelled.text}`}
                     title="Admin / Student / Interviewer — the Interviewer count also includes declined invites.">Cancelled (A/S/I)</th>
                   <SortableHeader field="cancellationRate" label="Cancel Rate" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} align="right" accent={ACCENT.cancelled} />
                   <SortableHeader field="noShow" label="No-Show" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.noShow} />
@@ -1054,7 +1083,7 @@ export default function VendorAnalyticsPage() {
                   return (
                     <tr key={r.key}
                       className={`transition-colors ${idx % 2 === 1 ? "bg-gray-50/40" : "bg-white"} hover:bg-gray-100/60`}>
-                      <td className="sticky left-0 bg-inherit px-4 py-3 font-semibold text-gray-900 whitespace-nowrap">
+                      <td className="sticky left-0 z-10 bg-inherit px-4 py-3 font-semibold text-gray-900 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${avatarColor(r.key)}`}>
                             {initials(r.name)}
@@ -1070,7 +1099,7 @@ export default function VendorAnalyticsPage() {
                           <td className="px-4 py-3 text-right text-cyan-700">{r.unutilizedSlots}</td>
                         </>
                       ) : (
-                        <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{r.vendorName}</td>
+                        <td className="sticky z-10 bg-inherit px-4 py-3 text-gray-600 whitespace-nowrap" style={{ left: identityColWidth }}>{r.vendorName}</td>
                       )}
                       <td className="px-4 py-3 text-right font-semibold text-blue-700">{r.scheduled}</td>
                       <td className="px-4 py-3 text-right font-semibold text-emerald-600">{r.completed}</td>
@@ -1090,7 +1119,7 @@ export default function VendorAnalyticsPage() {
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-gray-200 bg-gray-50/80 font-bold">
-                  <td className="sticky left-0 bg-gray-50 px-4 py-3 text-gray-900">Total</td>
+                  <td className="sticky left-0 z-10 bg-gray-50 px-4 py-3 text-gray-900">Total</td>
                   {compareBy === "vendor" ? (
                     <>
                       <td className="px-4 py-3 text-right text-gray-700">{totalPanelists}</td>
@@ -1099,7 +1128,7 @@ export default function VendorAnalyticsPage() {
                       <td className="px-4 py-3 text-right text-cyan-700">{totalUnutilizedSlots}</td>
                     </>
                   ) : (
-                    <td className="px-4 py-3 text-right text-gray-400">—</td>
+                    <td className="sticky z-10 bg-gray-50 px-4 py-3 text-right text-gray-400" style={{ left: identityColWidth }}>—</td>
                   )}
                   <td className="px-4 py-3 text-right text-blue-700">{totals.scheduled}</td>
                   <td className="px-4 py-3 text-right text-emerald-600">{totals.completed}</td>
@@ -1120,7 +1149,6 @@ export default function VendorAnalyticsPage() {
         )}
         <Pagination page={rowsPagination.page} totalPages={rowsPagination.totalPages} total={rowsPagination.total} pageSize={rowsPagination.pageSize} onPageChange={rowsPagination.setPage} />
       </div>
-      <FloatingHScrollbar targetRef={tableScrollRef} />
       </>
       )}
       </div>
@@ -1128,77 +1156,10 @@ export default function VendorAnalyticsPage() {
   );
 }
 
-// The comparison table below is wide enough to need horizontal scrolling,
-// but its native scrollbar sits at the BOTTOM of the table's own DOM node —
-// once the table has more than a handful of rows, that scrollbar is well
-// below the fold while looking at a row in the middle, so scrolling
-// sideways means scrolling all the way down first. This renders a second,
-// always-reachable scrollbar pinned to the bottom of the viewport (visible
-// only while the table itself is actually on screen) whose scrollLeft stays
-// in lockstep with the real one, in both directions.
-function FloatingHScrollbar({ targetRef }) {
-  const trackRef = useRef(null);
-  const [visible, setVisible] = useState(false);
-  const [contentWidth, setContentWidth] = useState(0);
-  const syncingRef = useRef(false);
-
-  useEffect(() => {
-    const el = targetRef.current;
-    if (!el) return undefined;
-    const updateWidth = () => setContentWidth(el.scrollWidth);
-    updateWidth();
-    const ro = new ResizeObserver(updateWidth);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [targetRef]);
-
-  useEffect(() => {
-    const checkVisible = () => {
-      const el = targetRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      setVisible(rect.top < window.innerHeight && rect.bottom > 0 && el.scrollWidth > el.clientWidth);
-    };
-    checkVisible();
-    window.addEventListener("scroll", checkVisible, { passive: true });
-    window.addEventListener("resize", checkVisible);
-    return () => {
-      window.removeEventListener("scroll", checkVisible);
-      window.removeEventListener("resize", checkVisible);
-    };
-  }, [targetRef, contentWidth]);
-
-  useEffect(() => {
-    const el = targetRef.current;
-    if (!el) return undefined;
-    const onTargetScroll = () => {
-      if (syncingRef.current) return;
-      if (trackRef.current) { syncingRef.current = true; trackRef.current.scrollLeft = el.scrollLeft; syncingRef.current = false; }
-    };
-    el.addEventListener("scroll", onTargetScroll);
-    return () => el.removeEventListener("scroll", onTargetScroll);
-  }, [targetRef]);
-
-  const onTrackScroll = () => {
-    if (syncingRef.current) return;
-    const el = targetRef.current;
-    if (el && trackRef.current) { syncingRef.current = true; el.scrollLeft = trackRef.current.scrollLeft; syncingRef.current = false; }
-  };
-
-  if (!visible) return null;
-  return (
-    <div ref={trackRef} onScroll={onTrackScroll}
-      className="fixed bottom-0 left-0 right-0 z-30 overflow-x-auto bg-white/95 backdrop-blur-sm border-t border-gray-200"
-      style={{ height: 16 }}>
-      <div style={{ width: contentWidth, height: 1 }} />
-    </div>
-  );
-}
-
 function SortableHeader({ field, label, sortBy, sortDir, onSort, align = "right", title, accent = ACCENT.scheduled, wrap = false }) {
   const active = sortBy === field;
   return (
-    <th className={`px-4 py-3 ${align === "right" ? "text-right" : "text-left"} border-b-2 ${accent.border} ${wrap ? "max-w-[110px]" : ""}`} title={title}>
+    <th className={`sticky top-0 z-20 bg-white px-4 py-3 ${align === "right" ? "text-right" : "text-left"} border-b-2 ${accent.border} ${wrap ? "max-w-[110px]" : ""}`} title={title}>
       <button onClick={() => onSort(field)}
         className={`flex items-center gap-1 text-xs font-bold uppercase tracking-wide transition-colors ${
           wrap ? "whitespace-normal leading-tight text-left" : "whitespace-nowrap"} ${
