@@ -11,7 +11,7 @@ import { createNotification, markInboundRequestNotified } from "../api/firestore
 import ErrorBoundary from "./ErrorBoundary";
 import { ROLE_LABELS } from "../constants/roles";
 import { ALL_NAV, sectionKeyForPath } from "../constants/adminSections";
-import { LogOut, Menu, X } from "lucide-react";
+import { LogOut, Menu, X, Building2 } from "lucide-react";
 
 export default function AdminLayout() {
   const { currentUser, userProfile } = useAuth();
