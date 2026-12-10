@@ -648,14 +648,22 @@ export default function SettingsPage() {
     setPayRates(nextPayRates);
   };
   // One outcome's default % of Completed, applied automatically wherever a
-  // Completed rate is entered (see handleAddPayRate above) — editable any
-  // time; changing it only affects FUTURE auto-fills, never rewrites a rate
-  // already auto-filled under the old percentage. Setting a NEW default
-  // also immediately backfills it onto every scope that ALREADY has a
-  // Completed rate but no rate of its own yet for this outcome — otherwise
-  // a default added after the fact would only ever apply going forward,
-  // leaving every vendor/panelist priced before today silently missing it
-  // until their Completed rate happened to be re-entered.
+  // Completed rate is entered (see handleAddPayRate above). Changing or
+  // removing it here cascades to every sibling rate anywhere that was
+  // actually auto-filled FROM this default (percentOfCompleted set) — a
+  // cell where an admin typed their own flat ₹ amount for this outcome was
+  // never derived from this default, so it's always left untouched:
+  //  - New %: every already-auto-filled sibling gets a fresh revision dated
+  //    today at the new percentage (same as editing that cell by hand) —
+  //    past interviews already priced under the old % are untouched, only
+  //    current/future ones pick up the new rate. Also backfills this
+  //    outcome onto every scope that already has a Completed rate but no
+  //    rate of its own yet for it — otherwise a default added after the
+  //    fact would only ever apply going forward.
+  //  - Removed (pct == null): every auto-filled sibling is deleted outright
+  //    (entire history, same as removing that outcome column by hand on
+  //    one vendor/panelist) — there's no "default" left for it to mean
+  //    anything once it's gone.
   const handleSetPayRateDefaultPercentage = async (outcome, pct) => {
     await setPayRateDefaultPercentage(outcome, pct, currentUser.uid);
     setPayRateDefaults(cur => {
@@ -663,15 +671,27 @@ export default function SettingsPage() {
       if (pct == null) delete percentages[outcome]; else percentages[outcome] = pct;
       return { ...cur, percentages };
     });
-    if (pct == null) return;
 
     const current = resolveCurrentPayRates(payRates);
-    const currentKeys = new Set(current.map(r => r.rateKey));
+    const autoFilledSiblings = current.filter(r => r.outcome === outcome && r.percentOfCompleted != null);
+
+    if (pct == null) {
+      if (!autoFilledSiblings.length) return;
+      for (const r of autoFilledSiblings) await deletePayRateKey(r.rateKey);
+      const deletedKeys = new Set(autoFilledSiblings.map(r => r.rateKey));
+      setPayRates(cur => cur.filter(r => !deletedKeys.has(r.rateKey)));
+      return;
+    }
+
+    const currentByKey = new Map(current.map(r => [r.rateKey, r]));
     const effectiveFrom = new Date().toISOString().slice(0, 10);
     let nextPayRates = payRates;
+
+    // Backfill — same scope that already has a Completed rate but no rate
+    // of its own yet for this outcome.
     for (const c of current.filter(r => r.outcome === "completed")) {
       const siblingKey = rateKeyFor(c.vendorId, c.interviewerId, c.duration, outcome, c.programIds);
-      if (currentKeys.has(siblingKey)) continue;
+      if (currentByKey.has(siblingKey)) continue;
       const siblingData = {
         vendorId: c.vendorId, vendorName: c.vendorName,
         ...(c.interviewerId ? { interviewerId: c.interviewerId, interviewerName: c.interviewerName } : {}),
@@ -679,11 +699,27 @@ export default function SettingsPage() {
         duration: c.duration, outcome, amount: Math.round(c.amount * (pct / 100)), percentOfCompleted: pct,
       };
       const id = await addPayRateRevision(siblingData, currentUser.uid);
+      const newRate = { id, ...siblingData, rateKey: siblingKey, effectiveFrom, createdAt: new Date().toISOString(), createdBy: currentUser.uid };
+      nextPayRates = [...nextPayRates, newRate];
+      currentByKey.set(siblingKey, newRate);
+    }
+
+    // Re-price every already-auto-filled sibling still at the OLD %.
+    for (const sib of autoFilledSiblings.filter(r => r.percentOfCompleted !== pct)) {
+      const completedKey = rateKeyFor(sib.vendorId, sib.interviewerId, sib.duration, "completed", sib.programIds);
+      const completedMatch = currentByKey.get(completedKey);
+      if (!completedMatch) continue; // no Completed rate left for this scope — nothing to re-derive from
+      const siblingData = {
+        vendorId: sib.vendorId, vendorName: sib.vendorName,
+        ...(sib.interviewerId ? { interviewerId: sib.interviewerId, interviewerName: sib.interviewerName } : {}),
+        ...(sib.programIds ? { programIds: sib.programIds, programNames: sib.programNames } : {}),
+        duration: sib.duration, outcome, amount: Math.round(completedMatch.amount * (pct / 100)), percentOfCompleted: pct,
+      };
+      const id = await addPayRateRevision(siblingData, currentUser.uid);
       nextPayRates = [...nextPayRates, {
-        id, ...siblingData, rateKey: siblingKey, effectiveFrom,
+        id, ...siblingData, rateKey: sib.rateKey, effectiveFrom,
         createdAt: new Date().toISOString(), createdBy: currentUser.uid,
       }];
-      currentKeys.add(siblingKey);
     }
     setPayRates(nextPayRates);
   };
