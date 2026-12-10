@@ -51,6 +51,14 @@ export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
   const todayIso = new Date().toISOString().slice(0, 10);
   const lineItemsByKey = new Map();
   const byInterviewer = new Map();
+  // An outcome this scope has NEVER priced at any duration/program at all
+  // (e.g. Cancelled, if nobody ever set a rate for it here) reads as "we
+  // deliberately never pay for this" rather than a gap to fix — those are
+  // dropped from the invoice entirely below, not listed at ₹0. An outcome
+  // that HAS a rate somewhere in this scope but not for this exact
+  // duration/program/date (missingRateReason's "program_mismatch" /
+  // "not_yet_effective") is a real, worth-fixing gap and still gets listed.
+  const everConfiguredOutcomes = new Set(payRates.map(r => r.outcome));
 
   interviews.forEach(iv => {
     if (!PAYABLE_OUTCOMES.includes(iv.status)) return;
@@ -60,6 +68,7 @@ export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
     const lateRate = late ? activeRateAsOf(payRates, duration, LATE_FEEDBACK_OUTCOME, iv.interviewerId, iv.programId, asOf) : null;
     const outcome = lateRate ? LATE_FEEDBACK_OUTCOME : iv.status;
     const rate = lateRate || activeRateAsOf(payRates, duration, iv.status, iv.interviewerId, iv.programId, asOf);
+    if (!rate && !everConfiguredOutcomes.has(iv.status)) return;
     const amount = rate ? rate.amount : 0;
     // Keyed by program first — every program gets its own line items, even
     // where two programs happen to share the exact same rate, so a vendor

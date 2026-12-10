@@ -1,5 +1,21 @@
 import { AlertTriangle } from "lucide-react";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
+import { programBadgeStyle, programDotColor, durationBadgeStyle, durationDotColor } from "../../utils/invoiceColors";
+
+// Program/Duration shown as a small colored pill — text stays plain gray
+// (legibility never depends on which color a row landed on) with a
+// colored dot + tinted background as a secondary scanning aid, so a long
+// list of rows is easier to visually group by program or duration at a
+// glance. See invoiceColors.js for the (validated, CVD-safe) palette and
+// why Program/Duration deliberately never share a color pool.
+function CategoryBadge({ label, style, dotColor }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold text-gray-700 whitespace-nowrap" style={style}>
+      <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: dotColor }} />
+      {label}
+    </span>
+  );
+}
 
 // Human-readable explanation for each distinct way a line item can come up
 // with no matching Pay Rate — see missingRateReason (payRateHistory.js) for
@@ -20,6 +36,11 @@ const MISSING_REASON_LABELS = {
 export default function InvoiceBreakdown({ lineItems, panelists, total, showPanelists = true }) {
   const missing = lineItems.filter(l => !l.hasRate);
   const showsProgramColumn = lineItems.some(l => l.programName);
+  // Sorted so color assignment is stable regardless of row order, and
+  // scoped to just this invoice's own programs so two different ones
+  // shown together here never land on the same badge color (see
+  // invoiceColors.js's programHue).
+  const programOrder = [...new Set(lineItems.map(l => l.programName).filter(Boolean))].sort();
   // Fixed-order columns for the panelist table — every outcome that
   // actually occurs anywhere in this invoice gets its own column, in the
   // same order line items are priced in, so every panelist row lines up
@@ -55,8 +76,16 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
               <tr><td colSpan={showsProgramColumn ? 6 : 5} className="text-center text-gray-400 py-6">No payable interviews in this period.</td></tr>
             ) : lineItems.map((l, i) => (
               <tr key={i}>
-                {showsProgramColumn && <td className="px-3 py-2 text-gray-600">{l.programName || "—"}</td>}
-                <td className="px-3 py-2 text-gray-600">{l.duration} min</td>
+                {showsProgramColumn && (
+                  <td className="px-3 py-2">
+                    {l.programName
+                      ? <CategoryBadge label={l.programName} style={programBadgeStyle(l.programName, programOrder)} dotColor={programDotColor(l.programName, programOrder)} />
+                      : <span className="text-gray-400">—</span>}
+                  </td>
+                )}
+                <td className="px-3 py-2">
+                  <CategoryBadge label={`${l.duration} min`} style={durationBadgeStyle(l.duration)} dotColor={durationDotColor(l.duration)} />
+                </td>
                 <td className="px-3 py-2 font-semibold text-gray-700">
                   {STATUS_LABELS[l.outcome] || l.outcome}
                   {l.missingReason && (
