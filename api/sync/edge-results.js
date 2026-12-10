@@ -17,8 +17,6 @@ import {
 //   POST /api/push-edge-result   → automatic push trigger (rewritten here in
 //                                  vercel.json; see handlePush below)
 
-const BATCH_SIZE = 200;
-const MAX_BATCHES = 10;
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE = 200;
 
@@ -180,35 +178,55 @@ export default async function handler(req, res) {
       return sendJson(res, 200, { success: true, data, pagination: { pageSize: data.length, nextCursor: null, hasMore: false }, meta });
     }
 
-    // Everything (no lastSyncTime) or only what changed since lastSyncTime.
-    // Edge interviews are picked out of the ordered scan in memory, so no
-    // extra Firestore index is needed.
-    const orderField = lastSyncIso ? "updatedAt" : "scheduledDate";
-    let base = db.collection("interviews");
-    if (lastSyncIso) base = base.where("updatedAt", ">", lastSyncIso);
-    base = base.orderBy(orderField, "asc").orderBy("__name__", "asc");
-
-    const matched = [];
-    let cursorPos = startAfter;
-    let exhausted = false;
-    for (let batch = 0; batch < MAX_BATCHES && matched.length < pageSize; batch++) {
-      let q = base.limit(BATCH_SIZE);
-      if (cursorPos) q = q.startAfter(cursorPos.orderValue, cursorPos.docId);
-      const snap = await q.get();
-      if (snap.empty) { exhausted = true; break; }
-      for (const doc of snap.docs) {
-        cursorPos = { orderValue: doc.get(orderField), docId: doc.id };
-        if (templateById.has(doc.get("templateId"))) {
-          matched.push(doc);
-          if (matched.length >= pageSize) break;
-        }
+    // Everything (no lastSyncTime) or only what changed since lastSyncTime —
+    // reading ONLY Edge 2.0 interviews, never the whole collection: every
+    // interview carries its program's name (programName, set at creation by
+    // withProgramInfo in src/api/interviews.ts), so Firestore filters on it
+    // directly and reads only the page being returned.
+    //  - changed-since: programName == + updatedAt > , ordered by updatedAt
+    //    (served by the existing programName+updatedAt index in
+    //    firestore.indexes.json)
+    //  - full sync: programName == , ordered by document id (no extra index)
+    // The template check below is a second guard, so an interview is only
+    // ever returned if its template is in Edge 2.0 right now.
+    let matched;
+    let nextCursor = null;
+    let hasMore = false;
+    try {
+      let q = db.collection("interviews").where("programName", "==", program.name);
+      if (lastSyncIso) {
+        q = q.where("updatedAt", ">", lastSyncIso).orderBy("updatedAt", "asc").orderBy("__name__", "asc");
+        if (startAfter) q = q.startAfter(startAfter.orderValue, startAfter.docId);
+      } else {
+        q = q.orderBy("__name__", "asc");
+        if (startAfter) q = q.startAfter(startAfter.docId);
       }
-      if (snap.size < BATCH_SIZE) { exhausted = true; break; }
+      const snap = await q.limit(pageSize).get();
+      matched = snap.docs.filter(d => templateById.has(d.get("templateId")));
+      hasMore = snap.size === pageSize;
+      const last = snap.docs[snap.docs.length - 1];
+      if (hasMore && last) nextCursor = encodeCursor(lastSyncIso ? last.get("updatedAt") : null, last.id);
+    } catch (err) {
+      // FAILED_PRECONDITION (9) = the index isn't deployed in Firebase. Still
+      // reads only Edge 2.0 interviews (a plain equality query needs no
+      // index), just all of them at once, then filters/pages in memory.
+      if (err?.code !== 9) throw err;
+      console.warn("edge-results: programName+updatedAt index missing; using unindexed fallback");
+      const snap = await db.collection("interviews").where("programName", "==", program.name).get();
+      const key = d => (lastSyncIso ? `${d.get("updatedAt") || ""}\u0000${d.id}` : d.id);
+      const all = snap.docs
+        .filter(d => templateById.has(d.get("templateId")))
+        .filter(d => !lastSyncIso || (d.get("updatedAt") || "") > lastSyncIso)
+        .sort((a, b) => key(a).localeCompare(key(b)));
+      const afterKey = startAfter ? (lastSyncIso ? `${startAfter.orderValue || ""}\u0000${startAfter.docId}` : startAfter.docId) : null;
+      const rest = afterKey ? all.filter(d => key(d) > afterKey) : all;
+      matched = rest.slice(0, pageSize);
+      hasMore = rest.length > pageSize;
+      const last = matched[matched.length - 1];
+      if (hasMore && last) nextCursor = encodeCursor(lastSyncIso ? last.get("updatedAt") : null, last.id);
     }
 
     const data = (await fillMissingUids(db, matched)).map(toResult);
-    const hasMore = !exhausted;
-    const nextCursor = hasMore && cursorPos ? encodeCursor(cursorPos.orderValue, cursorPos.docId) : null;
     return sendJson(res, 200, { success: true, data, pagination: { pageSize, nextCursor, hasMore }, meta });
   } catch (err) {
     console.error("edge-results sync error:", err);
