@@ -43,7 +43,7 @@ export interface User {
   // hidden button.
   restrictedSections?: string[];
   createdAt?: string;
-  // "Billed By" details for an individual-vendor panelist's own invoice —
+  // "Billed To" details for an individual-vendor panelist's own invoice —
   // admin-editable (Settings → Pay Rates), printed on that panelist's
   // invoice (src/utils/invoiceDocument.js). Absent for everyone else.
   billingAddress?: string;
@@ -67,7 +67,7 @@ export interface Vendor {
   // of its interviewers sees/generates their own invoice instead, in their
   // own interviewer portal. See src/utils/payRates.js.
   billingType?: "invoiced" | "individual";
-  // "Billed By" company details for an "invoiced" vendor's own invoice —
+  // "Billed To" company details for an "invoiced" vendor's own invoice —
   // admin-editable (Settings → Pay Rates), printed on that vendor's invoice
   // (src/utils/invoiceDocument.js). Meaningless for "individual" vendors,
   // which bill via each interviewer's own User.billingAddress/billingPan
@@ -79,7 +79,7 @@ export interface Vendor {
   billingPan?: string;
 }
 
-// NxtWave's own fixed "Billed To" company profile — one singleton, set once
+// NxtWave's own fixed "Billed By" company profile — one singleton, set once
 // in Settings → General (src/api/companyProfile.ts), printed as-is on every
 // invoice. Never editable per-vendor or per-invoice.
 export interface CompanyProfile {

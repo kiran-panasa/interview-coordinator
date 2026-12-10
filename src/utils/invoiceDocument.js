@@ -89,14 +89,14 @@ function lineItemsTable(lineItems, total) {
     </table>`;
 }
 
-// The "Billed By" side's details — this vendor's own company billing
+// The "Billed To" side's details — this vendor's own company billing
 // details (scope "vendor") or this panelist's own simpler details (scope
 // "individual"), from the live Vendor/User record (src/types.ts) passed in
 // by the caller (not frozen on the invoice itself, so an address fixed
 // AFTER an older invoice was generated still prints correctly today).
 // `record` is optional — an older caller or a record that hasn't loaded
 // yet just prints the name with no further details.
-function billedByDetails(invoice, record) {
+function vendorBillingDetails(invoice, record) {
   const name = invoice.vendorName || invoice.interviewerName || "—";
   if (!record) return { name, address: "", email: "", phone: "", gstin: "", pan: "" };
   return invoice.scope === "vendor"
@@ -116,24 +116,24 @@ function billingColumn(label, details) {
 }
 
 // `billedByRecord` is the live Vendor doc (scope "vendor") or User doc
-// (scope "individual") this invoice belongs to — its own "Billed By"
+// (scope "individual") this invoice belongs to — its own "Billed To"
 // company/personal billing details (src/types.ts), looked up by the caller
 // since the invoice itself only ever freezes vendorId/interviewerId, not
-// their billing details. NxtWave's own fixed "Billed To" profile
+// their billing details. NxtWave's own fixed "Billed By" profile
 // (src/api/companyProfile.ts) is fetched here directly — it's a single
 // app-wide settings doc, never per-invoice.
 export function openInvoicePrintWindow(invoice, billedByRecord) {
   const w = window.open("", "_blank");
   if (!w) { alert("Please allow popups for this site to view the invoice."); return; }
-  const billedBy = billedByDetails(invoice, billedByRecord);
+  const vendorDetails = vendorBillingDetails(invoice, billedByRecord);
   getCompanyProfile().then(companyProfile => {
-    const billedTo = { name: companyProfile.name || "—", address: companyProfile.address, gstin: companyProfile.gstin, pan: companyProfile.pan };
+    const companyDetails = { name: companyProfile.name || "—", address: companyProfile.address, gstin: companyProfile.gstin, pan: companyProfile.pan };
     const body = `
       <h1>Invoice</h1>
       <p class="sub">NxtWave Interview Coordinator</p>
       <div class="billing">
-        ${billingColumn("Billed By", billedBy)}
-        ${billingColumn("Billed To", billedTo)}
+        ${billingColumn("Billed By", companyDetails)}
+        ${billingColumn("Billed To", vendorDetails)}
       </div>
       <div class="meta">
         <div>${invoice.scope === "vendor" ? "Vendor Invoice" : "Individual Panelist Invoice"}</div>
@@ -144,7 +144,7 @@ export function openInvoicePrintWindow(invoice, billedByRecord) {
       </div>
       ${lineItemsTable(invoice.lineItems, invoice.total)}
     `;
-    w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><title>Invoice — ${esc(billedBy.name)}</title><style>${STYLES}</style></head><body>${body}<script>window.onload=function(){setTimeout(function(){window.print();},400);}<\/script></body></html>`);
+    w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><title>Invoice — ${esc(vendorDetails.name)}</title><style>${STYLES}</style></head><body>${body}<script>window.onload=function(){setTimeout(function(){window.print();},400);}<\/script></body></html>`);
     w.document.close();
   });
 }

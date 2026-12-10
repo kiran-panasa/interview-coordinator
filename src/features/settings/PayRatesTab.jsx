@@ -485,11 +485,11 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
   );
 }
 
-// A small click-to-expand form for the "Billed By" details printed on an
+// A small click-to-expand form for the "Billed To" details printed on an
 // invoice's header (src/utils/invoiceDocument.js) — an "Invoiced" vendor's
 // own company details, or one "Individual" panelist's own simpler details.
-// NxtWave's own "Billed To" details are a separate fixed constant
-// (src/utils/companyProfile.js) and have no editor anywhere — only the
+// NxtWave's own "Billed By" profile is a separate fixed settings singleton
+// (src/api/companyProfile.ts, edited under Settings → General) — only the
 // vendor's/panelist's own side is ever editable here.
 function BillingDetailsEditor({ fields, values, onSave }) {
   const [open, setOpen] = useState(false);
@@ -511,7 +511,7 @@ function BillingDetailsEditor({ fields, values, onSave }) {
   }
   return (
     <div className="mt-1 mb-3 p-3 bg-gray-50 rounded-xl border border-gray-100 space-y-2 max-w-md">
-      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Billing Details (shown on their invoice as "Billed By")</p>
+      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Billing Details (shown on their invoice as "Billed To")</p>
       {fields.map(f => (
         <div key={f.key}>
           <label className="block text-[10px] text-gray-500 mb-0.5">{f.label}</label>

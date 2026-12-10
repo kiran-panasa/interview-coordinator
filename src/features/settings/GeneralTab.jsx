@@ -171,11 +171,11 @@ export default function GeneralTab({
 
   return (
     <div>
-      {/* Company Billing Profile — NxtWave's own fixed "Billed To" details,
+      {/* Company Billing Profile — NxtWave's own fixed "Billed By" details,
          printed on every invoice (src/utils/invoiceDocument.js). Set once
          here, never editable per-vendor/per-invoice — see the Vendors
          section below and Settings → Pay Rates for the OTHER side ("Billed
-         By"), which IS per-vendor/per-panelist editable. */}
+         To"), which IS per-vendor/per-panelist editable. */}
       <motion.div
         initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
         className="mb-8"
@@ -183,8 +183,8 @@ export default function GeneralTab({
         <SectionTitle icon={Receipt} label="Company Billing Profile" />
         <div className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft p-5">
           <p className="text-xs text-gray-400 mb-4">
-            Your own company's details, printed as "Billed To" on every invoice — set once here, not per invoice.
-            Each vendor's/panelist's own "Billed By" details are set separately, under Settings → Pay Rates.
+            Your own company's details, printed as "Billed By" on every invoice — set once here, not per invoice.
+            Each vendor's/panelist's own "Billed To" details are set separately, under Settings → Pay Rates.
           </p>
           {!profileForm ? (
             <p className="text-xs text-gray-400">Loading…</p>

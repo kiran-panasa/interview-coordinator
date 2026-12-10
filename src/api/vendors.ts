@@ -67,7 +67,7 @@ export async function setVendorBillingType(id: string, billingType: "invoiced" |
   await updateDoc(doc(db, "vendors", id), { billingType });
 }
 
-// This vendor's own "Billed By" details for its invoice header (Settings →
+// This vendor's own "Billed To" details for its invoice header (Settings →
 // Pay Rates, "Invoiced" vendors only) — see the Vendor type's own comment.
 export async function updateVendorBillingDetails(id: string, details: {
   billingAddress?: string; billingEmail?: string; billingPhone?: string; billingGstin?: string; billingPan?: string;

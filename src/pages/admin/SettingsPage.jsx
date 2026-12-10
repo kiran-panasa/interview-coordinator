@@ -582,16 +582,16 @@ export default function SettingsPage() {
     await refetchVendors();
   };
 
-  // This vendor's own "Billed By" details on its invoice header — "Invoiced"
-  // vendors only (see PayRatesTab.jsx). NxtWave's own "Billed To" details are
-  // a separate fixed constant (src/utils/companyProfile.js), never editable
-  // per-vendor.
+  // This vendor's own "Billed To" details on its invoice header — "Invoiced"
+  // vendors only (see PayRatesTab.jsx). NxtWave's own "Billed By" details are
+  // a separate fixed settings singleton (src/api/companyProfile.ts, edited
+  // under Settings → General), never editable per-vendor.
   const handleUpdateVendorBillingDetails = async (vendorId, details) => {
     await updateVendorBillingDetails(vendorId, details);
     setVendors(cur => cur.map(v => v.id === vendorId ? { ...v, ...details } : v));
   };
 
-  // Same, for one individual panelist's own "Billed By" details (an
+  // Same, for one individual panelist's own "Billed To" details (an
   // "Individual" vendor's panelists each invoice themselves).
   const handleUpdatePanelistBillingDetails = async (userId, details) => {
     await updateUser(userId, details);
