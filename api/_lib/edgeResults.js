@@ -60,6 +60,26 @@ function toNumberOrNull(v) {
   return Number.isFinite(n) ? n : null;
 }
 
+// Edge's validator rejects the whole message (push) or the whole page (pull)
+// when one field is off, so the builder only ever emits values it accepts:
+// http(s) links or null, a parseable ISO updatedAt, non-empty template/status.
+function httpUrlOrNull(v) {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  if (s.length > 2048 || !/^https?:\/\/\S+$/i.test(s)) return null;
+  try { return new URL(s).hostname ? s : null; } catch { return null; }
+}
+
+function toIsoOrNull(v) {
+  if (!v) return null;
+  const d = typeof v?.toDate === "function" ? v.toDate() : new Date(v);
+  return Number.isFinite(d.getTime()) ? d.toISOString() : null;
+}
+
+function nonEmpty(v) {
+  return typeof v === "string" && v.trim() ? v.trim() : null;
+}
+
 // The exact object Edge receives, one per interview. `interviewId` and
 // `updatedAt` aren't for display: Edge keys its row on interviewId and
 // ignores any message whose updatedAt is older than the one it holds.
@@ -70,13 +90,13 @@ export function buildEdgeResult(interviewId, iv, templateData, program) {
     interviewId,
     uid: iv.candidateUid || null,
     program: program?.name || EDGE_PROGRAM_NAME,
-    template: templateData?.name || iv.templateName || null,
-    status: iv.status || null,
+    template: nonEmpty(templateData?.name) || nonEmpty(iv.templateName) || iv.templateId || "unknown",
+    status: nonEmpty(iv.status) || "unknown",
     finalVerdict: toNumberOrNull(feedback?.finalVerdict),
     dsaBruteToOptimalRating: dsaDomainId ? toNumberOrNull(feedback?.domains?.[dsaDomainId]?.domain_rating) : null,
-    recordingUrl: iv.meetingRecordingUrl || null,
-    transcriptUrl: iv.transcriptUrl || null,
-    updatedAt: iv.updatedAt || iv.createdAt || null,
+    recordingUrl: httpUrlOrNull(iv.meetingRecordingUrl),
+    transcriptUrl: httpUrlOrNull(iv.transcriptUrl),
+    updatedAt: toIsoOrNull(iv.updatedAt) || toIsoOrNull(iv.createdAt) || new Date().toISOString(),
   };
 }
 
