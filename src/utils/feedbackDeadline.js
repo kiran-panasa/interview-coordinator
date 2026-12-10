@@ -18,9 +18,16 @@ export function computeFeedbackDeadline(scheduledDate, settings) {
   if (!scheduledDate) return null;
   const graceDays = settings?.graceDays ?? 0;
   const [h, m] = (settings?.graceTime || "23:59").split(":").map(Number);
-  const d = new Date(`${scheduledDate}T00:00:00+05:30`);
-  d.setDate(d.getDate() + graceDays);
-  const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  // Pure calendar-date arithmetic on the "YYYY-MM-DD" string itself, via
+  // Date.UTC/getUTC* — never the local get/setDate()/getMonth()/
+  // getFullYear() a plain `new Date(...)` would use, which read the
+  // viewer's OWN device timezone and silently shift the result by a day
+  // for anyone not in IST (the exact bug this replaced: the same
+  // interview showed "Feedback Overdue" for one person and not another,
+  // purely because their browsers' timezones differed).
+  const [y, mo, da] = scheduledDate.split("-").map(Number);
+  const shifted = new Date(Date.UTC(y, mo - 1, da) + graceDays * 86400000);
+  const dateStr = `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}-${String(shifted.getUTCDate()).padStart(2, "0")}`;
   return toInterviewDateTime(dateStr, h, m);
 }
 
