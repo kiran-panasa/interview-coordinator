@@ -101,6 +101,26 @@ export function AuthProvider({ children }) {
         return;
       }
 
+      // Anonymous sessions (signInAnonymously, used purely by the student
+      // self-book flow — InlineSlotPicker.jsx/SchedulePage.jsx/
+      // StudentDashboardPage.jsx — to satisfy Firestore rules for reading
+      // availability) must never go through loadProfile below: they have no
+      // email and no users/{uid} doc by design, so the invite-lookup there
+      // (getInviteByEmail(user.email), email == null) used to throw, get
+      // treated as "no invite for this email", and have loadProfile reject
+      // the signup outright — deleting the anonymous Auth user and signing
+      // it out out from under the student mid-booking. Every subsequent
+      // Firestore read (slots, availability) then failed permission-denied,
+      // which looked exactly like a rules bug but was really this global
+      // listener tearing down a session a totally different part of the
+      // app had just created and was actively relying on.
+      if (user?.isAnonymous) {
+        setCurrentUser(user);
+        setUserProfile(null);
+        setAuthLoading(false);
+        return;
+      }
+
       setAuthLoading(true);
       setAuthStuck(false);
       setCurrentUser(user);
