@@ -9,6 +9,7 @@ import { callAppsScript } from "../lib/appsScript";
 import { collapseSlotsByDurationGrouped, mergeSlotsAcrossInterviewers } from "../utils/slotAvailability";
 import { resolveActionAdminRecipients } from "../utils/adminNotify";
 import { confirmSelfBooking } from "../services/booking.service";
+import { logError } from "../utils/logger";
 import SelfBookCutoffBanner from "./SelfBookCutoffBanner";
 import Button from "./Button";
 
@@ -97,11 +98,14 @@ export default function InlineSlotPicker({ invite, onBooked, ensureInvite }) {
       // the notification/flag to.
       if (!forceRefresh && invite.id && computeBookableSlots(invite, s, bw, load).length === 0) notifyAdminsNoSlotsAvailable(invite);
       return { s, bw };
-    } catch {
+    } catch (e) {
       // A failed fetch (dropped connection, stale auth token, etc.) must
       // never collapse into the same "No slots available" state as a
       // genuinely empty result — that told candidates to just wait it out
       // when retrying (or reloading) was actually what they needed to do.
+      // Logged (not swallowed) so a permission-denied or auth failure here
+      // actually shows up somewhere instead of just looking like "no slots".
+      logError(e, { label: "InlineSlotPicker:fetchSlots", inviteId: invite?.id });
       setFetchError(true);
       return { s: [], bw: {} };
     }

@@ -190,7 +190,7 @@ export function AuthProvider({ children }) {
         <div className="fixed bottom-0 inset-x-0 z-[9999] bg-amber-600 text-white text-sm px-4 py-2.5 flex items-center justify-center gap-3 shadow-lg">
           <span>Connection to the server was lost — some data may be out of date.</span>
           <button
-            onClick={() => window.location.reload()}
+            onClick={clearCacheAndReload}
             className="font-semibold underline underline-offset-2 hover:no-underline"
           >
             Reload

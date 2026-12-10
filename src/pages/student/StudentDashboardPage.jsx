@@ -12,6 +12,7 @@ import {
 import { formatDate, parseInterviewStart, formatDateTime, formatTimeLabel, compareByInterviewDate } from "../../utils/dates";
 import { ordinalLabel } from "../../utils/strings";
 import { getPreInterviewResources } from "../../api/firestore";
+import { logError } from "../../utils/logger";
 import { cancelInterviewByCandidate } from "../../services/booking.service";
 import InlineSlotPicker from "../../components/InlineSlotPicker";
 import SelfBookCutoffBanner from "../../components/SelfBookCutoffBanner";
@@ -390,8 +391,19 @@ export default function StudentDashboardPage() {
       // InlineSlotPicker (Slot Overview tab) reads/writes availability and
       // scheduleInvites via the client Firestore SDK, same as the rest of
       // the student-facing booking flow — that needs an authenticated
-      // (even if anonymous) session for the current Firestore rules.
-      await signInAnonymously(auth).catch(() => {});
+      // (even if anonymous) session for the current Firestore rules. This
+      // used to fail completely silently — if it ever didn't go through
+      // (flaky network on first load, a transient Auth hiccup), every
+      // Firestore read below it (slots, availability) would then fail with
+      // permission-denied and just look like "no slots", with nothing in
+      // Sentry to say why. One retry, and the failure is at least logged.
+      if (!auth.currentUser) {
+        await signInAnonymously(auth).catch(async (e) => {
+          logError(e, { label: "studentSignInAnonymously:attempt1" });
+          await new Promise(r => setTimeout(r, 1500));
+          await signInAnonymously(auth).catch(e2 => logError(e2, { label: "studentSignInAnonymously:attempt2" }));
+        });
+      }
       await loadDashboard();
       getPreInterviewResources().then(setResources).catch(() => {});
       setLoading(false);
