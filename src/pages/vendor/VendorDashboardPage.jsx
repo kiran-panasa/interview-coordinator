@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "../../firebase";
 import { useAuth } from "../../AuthContext";
+import { useCompanyProfile } from "../../hooks/queries";
 import {
   LayoutGrid, Users, CalendarRange, LogOut, Loader2, Building2, Search, Trophy, Download, RefreshCw, Menu, X, IndianRupee, Printer,
 } from "lucide-react";
@@ -223,6 +224,7 @@ function allTimeRange() {
 // even via direct Firestore access.
 export default function VendorDashboardPage() {
   const { currentUser, userProfile } = useAuth();
+  const { data: companyProfile } = useCompanyProfile();
   const [tab, setTab] = useState("panelists");
   // Sidebar is a fixed 240px column, fine on desktop but it was permanently
   // eating most of a phone screen's width — below md it's now an off-canvas
@@ -1034,7 +1036,8 @@ export default function VendorDashboardPage() {
                     title={expandedInvoice ? `${formatDate(expandedInvoice.periodStart)} – ${formatDate(expandedInvoice.periodEnd)}` : ""} wide>
                     {expandedInvoice && (
                       <div className="space-y-3">
-                        <InvoiceBreakdown lineItems={expandedInvoice.lineItems} panelists={expandedInvoice.panelists} total={expandedInvoice.total} showPanelists={false} />
+                        <InvoiceBreakdown lineItems={expandedInvoice.lineItems} panelists={expandedInvoice.panelists} total={expandedInvoice.total} showPanelists={false}
+                          invoice={expandedInvoice} billedByRecord={vendor} companyProfile={companyProfile} />
                         {!isAdminBrowsing && (expandedInvoice.status || "pending_confirmation") === "pending_confirmation" && (
                           <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
                             <p className="text-xs text-amber-800">

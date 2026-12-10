@@ -1,15 +1,16 @@
 import { useRef, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Tag, Layers, ListChecks, Plus, Pencil, Trash2, X, FolderKanban, BellRing, Building2, Users, CalendarClock, Coffee, AlarmClockOff, Receipt } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   subscribeToNudgeReminderSettings, updateNudgeReminderSettings,
   subscribeToSelfBookCutoffSettings, updateSelfBookCutoffSettings,
   subscribeToInterviewerBreakSettings, updateInterviewerBreakSettings,
   subscribeToFeedbackDeadlineSettings, updateFeedbackDeadlineSettings,
-  getCompanyProfile, setCompanyProfile,
+  setCompanyProfile,
   updateProgram,
 } from "../../api/firestore";
-import { useTemplates } from "../../hooks/queries";
+import { useTemplates, useCompanyProfile, QK } from "../../hooks/queries";
 import { useAuth } from "../../AuthContext";
 import Button from "../../components/Button";
 
@@ -152,16 +153,19 @@ export default function GeneralTab({
     }
   };
 
+  const queryClient = useQueryClient();
+  const { data: companyProfile } = useCompanyProfile();
   const [profileForm,   setProfileForm]   = useState(null);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSaved,  setProfileSaved]  = useState(false);
 
-  useEffect(() => { getCompanyProfile().then(setProfileForm); }, []);
+  useEffect(() => { setProfileForm(f => f || companyProfile || null); }, [companyProfile]);
 
   const handleSaveCompanyProfile = async () => {
     setProfileSaving(true);
     try {
       await setCompanyProfile(profileForm, currentUser.uid);
+      queryClient.invalidateQueries({ queryKey: QK.companyProfile });
       setProfileSaved(true);
       setTimeout(() => setProfileSaved(false), 2000);
     } finally {

@@ -1,6 +1,7 @@
 import { formatDate } from "./dates";
 import { programHue, durationHue } from "./invoiceColors";
 import { getCompanyProfile } from "../api/companyProfile";
+import { vendorBillingDetails, companyBillingDetails } from "./invoiceBilling";
 
 // Same window.open + document.write + auto-print pattern AboutPage.jsx's
 // own openPrintWindow already uses for the Interviewer/Content Team guides
@@ -89,21 +90,6 @@ function lineItemsTable(lineItems, total) {
     </table>`;
 }
 
-// The "Billed To" side's details — this vendor's own company billing
-// details (scope "vendor") or this panelist's own simpler details (scope
-// "individual"), from the live Vendor/User record (src/types.ts) passed in
-// by the caller (not frozen on the invoice itself, so an address fixed
-// AFTER an older invoice was generated still prints correctly today).
-// `record` is optional — an older caller or a record that hasn't loaded
-// yet just prints the name with no further details.
-function vendorBillingDetails(invoice, record) {
-  const name = invoice.vendorName || invoice.interviewerName || "—";
-  if (!record) return { name, address: "", email: "", phone: "", gstin: "", pan: "" };
-  return invoice.scope === "vendor"
-    ? { name, address: record.billingAddress || "", email: record.billingEmail || "", phone: record.billingPhone || "", gstin: record.billingGstin || "", pan: record.billingPan || "" }
-    : { name, address: record.billingAddress || "", email: "", phone: "", gstin: "", pan: record.billingPan || "" };
-}
-
 function billingColumn(label, details) {
   const lines = [
     details.address && `<p class="billing-line">${esc(details.address).replace(/\n/g, "<br/>")}</p>`,
@@ -127,7 +113,7 @@ export function openInvoicePrintWindow(invoice, billedByRecord) {
   if (!w) { alert("Please allow popups for this site to view the invoice."); return; }
   const vendorDetails = vendorBillingDetails(invoice, billedByRecord);
   getCompanyProfile().then(companyProfile => {
-    const companyDetails = { name: companyProfile.name || "—", address: companyProfile.address, gstin: companyProfile.gstin, pan: companyProfile.pan };
+    const companyDetails = companyBillingDetails(companyProfile);
     const body = `
       <h1>Invoice</h1>
       <p class="sub">NxtWave Interview Coordinator</p>

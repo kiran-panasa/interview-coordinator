@@ -12,7 +12,8 @@ import { getQuestions, getQuestionCounts } from "../api/questions";
 import type { QuestionCounts } from "../api/questions";
 import { getAllInterviews, getInterviewDashboardStats, getUpcomingInterviews } from "../api/interviews";
 import type { InterviewDashboardStats } from "../api/interviews";
-import type { Skill, Round, Vendor, Program, Template, User, Candidate, Question, Interview } from "../types";
+import { getCompanyProfile } from "../api/companyProfile";
+import type { Skill, Round, Vendor, Program, Template, User, Candidate, Question, Interview, CompanyProfile } from "../types";
 
 export const QK = {
   skills:           ["skills"],
@@ -29,6 +30,7 @@ export const QK = {
   questions:        ["questions"],
   questionCounts:   ["questionCounts"],
   interviews:       ["interviews"],
+  companyProfile:   ["companyProfile"],
 } as const;
 
 const MIN = 60 * 1000;
@@ -99,4 +101,12 @@ export function useUpcomingInterviews(fromDate: string): UseQueryResult<Intervie
     queryFn: () => getUpcomingInterviews(fromDate),
     staleTime: 2 * MIN,
   });
+}
+
+// NxtWave's own fixed "Billed By" company profile (Settings → General) —
+// shown alongside a vendor's/panelist's own "Billed To" details on both the
+// on-screen invoice breakdown (InvoiceBreakdown.jsx) and the printable/PDF
+// document (invoiceDocument.js).
+export function useCompanyProfile(): UseQueryResult<CompanyProfile> {
+  return useQuery({ queryKey: QK.companyProfile, queryFn: getCompanyProfile, staleTime: 10 * MIN });
 }

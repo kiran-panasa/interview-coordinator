@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { IndianRupee, Printer, Loader2 } from "lucide-react";
 import { useAuth } from "../../AuthContext";
+import { useCompanyProfile } from "../../hooks/queries";
 import { getInvoicesForInterviewer, confirmInvoice } from "../../api/invoices";
 import { openInvoicePrintWindow } from "../../utils/invoiceDocument";
 import { formatDate } from "../../utils/dates";
@@ -20,6 +21,7 @@ function Card({ children, className = "" }) {
 // from the start — only this page itself was missing).
 export default function MyInvoicesPage() {
   const { currentUser, userProfile } = useAuth();
+  const { data: companyProfile } = useCompanyProfile();
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState(null);
@@ -82,7 +84,8 @@ export default function MyInvoicesPage() {
                 </div>
                 {isOpen && (
                   <div className="px-4 pb-4 border-t border-gray-100 pt-4 space-y-3">
-                    <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total} />
+                    <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total}
+                      invoice={inv} billedByRecord={userProfile} companyProfile={companyProfile} />
                     {status === "pending_confirmation" && (
                       <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
                         <p className="text-xs text-amber-800">

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { IndianRupee, ChevronLeft, ChevronRight, Building2, User as UserIcon, Printer, Trash2, Check } from "lucide-react";
-import { useVendors, useUsers } from "../../hooks/queries";
+import { useVendors, useUsers, useCompanyProfile } from "../../hooks/queries";
 import { useAuth } from "../../AuthContext";
 import { getPayRates, repairPayRateKeys } from "../../api/payRates";
 import { getFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
@@ -44,6 +44,7 @@ export default function AdminInvoicesPage() {
   const { currentUser, userProfile } = useAuth();
   const { data: vendors = [] } = useVendors();
   const { data: users = [] } = useUsers();
+  const { data: companyProfile } = useCompanyProfile();
   const [payRates, setPayRates] = useState([]);
   const [feedbackDeadlineSettings, setFeedbackDeadlineSettings] = useState(null);
   const [month, setMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d; });
@@ -298,7 +299,7 @@ export default function AdminInvoicesPage() {
               <div className="space-y-2">
                 <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Vendors</p>
                 {vendorInvoices.map(inv => <InvoiceRow key={inv.id} inv={inv} label={inv.vendorName} icon={Building2}
-                  billedByRecord={vendors.find(v => v.id === inv.vendorId)}
+                  billedByRecord={vendors.find(v => v.id === inv.vendorId)} companyProfile={companyProfile}
                   onMarkProcessed={handleMarkProcessed} onDelete={handleDelete} />)}
               </div>
             )}
@@ -306,7 +307,7 @@ export default function AdminInvoicesPage() {
               <div className="space-y-2">
                 <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Individual Panelists</p>
                 {individualInvoices.map(inv => <InvoiceRow key={inv.id} inv={inv} label={inv.interviewerName} icon={UserIcon}
-                  billedByRecord={users.find(u => u.id === inv.interviewerId)}
+                  billedByRecord={users.find(u => u.id === inv.interviewerId)} companyProfile={companyProfile}
                   onMarkProcessed={handleMarkProcessed} onDelete={handleDelete} />)}
               </div>
             )}
@@ -317,7 +318,7 @@ export default function AdminInvoicesPage() {
   );
 }
 
-function InvoiceRow({ inv, label, icon: Icon, billedByRecord, onMarkProcessed, onDelete }) {
+function InvoiceRow({ inv, label, icon: Icon, billedByRecord, companyProfile, onMarkProcessed, onDelete }) {
   const [open, setOpen] = useState(false);
   const status = inv.status || "pending_confirmation";
   return (
@@ -360,7 +361,8 @@ function InvoiceRow({ inv, label, icon: Icon, billedByRecord, onMarkProcessed, o
         </div>
       </Card>
       <Modal open={open} onClose={() => setOpen(false)} title={label} wide>
-        <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total} showPanelists={false} />
+        <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total} showPanelists={false}
+          invoice={inv} billedByRecord={billedByRecord} companyProfile={companyProfile} />
       </Modal>
     </>
   );

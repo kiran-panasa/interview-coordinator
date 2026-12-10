@@ -1,6 +1,37 @@
 import { AlertTriangle } from "lucide-react";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { programBadgeStyle, programDotColor, durationBadgeStyle, durationDotColor } from "../../utils/invoiceColors";
+import { vendorBillingDetails, companyBillingDetails } from "../../utils/invoiceBilling";
+
+// Same "Billed By" (NxtWave's own fixed profile) / "Billed To" (this
+// vendor's/panelist's own details) header the printable/PDF invoice shows
+// (src/utils/invoiceDocument.js) — shown here too so a user confirming or
+// reviewing an invoice on-screen sees the exact same billing details
+// without having to open the PDF first. Only renders once the caller
+// passes an `invoice` (scope + vendorName/interviewerName) — older/other
+// callers that don't pass one just skip it, same as before.
+function BillingColumn({ label, details }) {
+  return (
+    <div>
+      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1">{label}</p>
+      <p className="text-sm font-bold text-gray-800">{details.name}</p>
+      {details.address && <p className="text-xs text-gray-500 whitespace-pre-line mt-0.5">{details.address}</p>}
+      {details.email && <p className="text-xs text-gray-500 mt-0.5">{details.email}</p>}
+      {details.phone && <p className="text-xs text-gray-500 mt-0.5">{details.phone}</p>}
+      {details.gstin && <p className="text-xs text-gray-500 mt-0.5">GSTIN: {details.gstin}</p>}
+      {details.pan && <p className="text-xs text-gray-500 mt-0.5">PAN: {details.pan}</p>}
+    </div>
+  );
+}
+
+function BillingHeader({ invoice, billedByRecord, companyProfile }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white rounded-xl border border-gray-100 p-4">
+      <BillingColumn label="Billed By" details={companyBillingDetails(companyProfile)} />
+      <BillingColumn label="Billed To" details={vendorBillingDetails(invoice, billedByRecord)} />
+    </div>
+  );
+}
 
 // Program/Duration shown as a small colored pill — text stays plain gray
 // (legibility never depends on which color a row landed on) with a
@@ -33,7 +64,7 @@ const MISSING_REASON_LABELS = {
 // Invoice tab and an individual interviewer's own invoice page, so the two
 // never drift apart visually. The actual printable document is built
 // separately by openInvoicePrintWindow (src/utils/invoiceDocument.js).
-export default function InvoiceBreakdown({ lineItems, panelists, total, showPanelists = true }) {
+export default function InvoiceBreakdown({ lineItems, panelists, total, showPanelists = true, invoice, billedByRecord, companyProfile }) {
   const missing = lineItems.filter(l => !l.hasRate);
   const showsProgramColumn = lineItems.some(l => l.programName);
   // Sorted so color assignment is stable regardless of row order, and
@@ -50,6 +81,7 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
 
   return (
     <div className="space-y-4">
+      {invoice && <BillingHeader invoice={invoice} billedByRecord={billedByRecord} companyProfile={companyProfile} />}
       {missing.length > 0 && (
         <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-3">
           <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
