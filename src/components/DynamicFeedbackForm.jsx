@@ -577,6 +577,13 @@ export default function DynamicFeedbackForm({
   // picks which of the two this was, this just means a drop-off doesn't
   // have to throw away whatever notes/ratings already got entered.
   onSubmitDropOff,
+  // Optional — when provided, shows a fourth "Mark as No-show" action in
+  // the same row. Unlike the two lenient saves above, a no-show has no
+  // feedback by definition (the candidate never actually joined), so this
+  // takes no arguments and doesn't attempt to save whatever's filled in —
+  // it's the caller's own existing discard-and-confirm handler (previously
+  // only reachable from a separate "undo" button below the form).
+  onMarkNoShow,
 }) {
   const integrityFields = useIntegrityDomainFields();
   const effectiveTemplate = useMemo(
@@ -716,6 +723,17 @@ export default function DynamicFeedbackForm({
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-colors border border-amber-300 text-amber-700 hover:bg-amber-50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             >
               Save as Partially Completed
+            </button>
+          )}
+          {onMarkNoShow && (
+            <button
+              type="button"
+              onClick={onMarkNoShow}
+              disabled={saving || !canMarkPartial}
+              title={!canMarkPartial ? "Available once the interview has started and the candidate's attendance is confirmed." : "Mark this interview as a no-show — a no-show has no evaluation, so anything filled in above is discarded."}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-colors border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            >
+              Mark as No-show
             </button>
           )}
           <Button type="submit" variant="primary" size="lg" disabled={saving} icon={saving ? undefined : Check}>

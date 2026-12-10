@@ -1072,6 +1072,7 @@ export default function InterviewDetail() {
               onSubmit={handleSaveFeedback}
               onSubmitPartial={handleSubmitPartialFeedback}
               onSubmitDropOff={handleSubmitDropOffFeedback}
+              onMarkNoShow={handleUndoToNoShow}
               canMarkPartial={pastTime && attended === true}
               saving={saving}
               lockedDomainIds={interview.feedbackLockedDomains || []}
@@ -1200,8 +1201,15 @@ export default function InterviewDetail() {
                  mistake, or the candidate left before/during the interview.
                  Reachable any time up to Mark as Completed/Partially
                  Completed, even after starting (or fully submitting) the
-                 evaluation — whatever was entered gets discarded either way. */}
-              {attended === true && (
+                 evaluation — whatever was entered gets discarded either way.
+                 Only for !isDynamic now — the dynamic v2 form has its own
+                 equivalent "Mark as No-show"/"Save as Candidate Drop-Off"
+                 buttons right in the form itself (DynamicFeedbackForm), so
+                 this would just be a duplicate there; the legacy
+                 structured v1 form (and any interview with no feedback form
+                 at all) has no such buttons of its own, so this stays its
+                 only way to reach either outcome. */}
+              {attended === true && !isDynamic && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
