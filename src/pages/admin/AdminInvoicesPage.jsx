@@ -298,6 +298,7 @@ export default function AdminInvoicesPage() {
               <div className="space-y-2">
                 <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Vendors</p>
                 {vendorInvoices.map(inv => <InvoiceRow key={inv.id} inv={inv} label={inv.vendorName} icon={Building2}
+                  billedByRecord={vendors.find(v => v.id === inv.vendorId)}
                   onMarkProcessed={handleMarkProcessed} onDelete={handleDelete} />)}
               </div>
             )}
@@ -305,6 +306,7 @@ export default function AdminInvoicesPage() {
               <div className="space-y-2">
                 <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Individual Panelists</p>
                 {individualInvoices.map(inv => <InvoiceRow key={inv.id} inv={inv} label={inv.interviewerName} icon={UserIcon}
+                  billedByRecord={users.find(u => u.id === inv.interviewerId)}
                   onMarkProcessed={handleMarkProcessed} onDelete={handleDelete} />)}
               </div>
             )}
@@ -315,7 +317,7 @@ export default function AdminInvoicesPage() {
   );
 }
 
-function InvoiceRow({ inv, label, icon: Icon, onMarkProcessed, onDelete }) {
+function InvoiceRow({ inv, label, icon: Icon, billedByRecord, onMarkProcessed, onDelete }) {
   const [open, setOpen] = useState(false);
   const status = inv.status || "pending_confirmation";
   return (
@@ -346,7 +348,7 @@ function InvoiceRow({ inv, label, icon: Icon, onMarkProcessed, onDelete }) {
                 <Check className="w-3.5 h-3.5" /> Mark Processed
               </button>
             )}
-            <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv); }}
+            <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv, billedByRecord); }}
               className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
               <Printer className="w-3.5 h-3.5" /> Print / PDF
             </button>

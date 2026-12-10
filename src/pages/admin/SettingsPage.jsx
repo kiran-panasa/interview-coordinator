@@ -23,6 +23,7 @@ import {
   getSkills, createSkill, updateSkill, deleteSkill,
   getRounds, createRound, updateRound, deleteRound,
   getVendors, createVendor, updateVendor, deleteVendor, setVendorMembers, resyncVendorInterviews, setVendorBillingType,
+  updateVendorBillingDetails,
   getPrograms, createProgram, updateProgram, deleteProgram,
   getTemplates, updateTemplate, getCandidates, updateCandidate,
   getBlockedDates, createBlockedDate, updateBlockedDate, deleteBlockedDate,
@@ -581,6 +582,22 @@ export default function SettingsPage() {
     await refetchVendors();
   };
 
+  // This vendor's own "Billed By" details on its invoice header — "Invoiced"
+  // vendors only (see PayRatesTab.jsx). NxtWave's own "Billed To" details are
+  // a separate fixed constant (src/utils/companyProfile.js), never editable
+  // per-vendor.
+  const handleUpdateVendorBillingDetails = async (vendorId, details) => {
+    await updateVendorBillingDetails(vendorId, details);
+    setVendors(cur => cur.map(v => v.id === vendorId ? { ...v, ...details } : v));
+  };
+
+  // Same, for one individual panelist's own "Billed By" details (an
+  // "Individual" vendor's panelists each invoice themselves).
+  const handleUpdatePanelistBillingDetails = async (userId, details) => {
+    await updateUser(userId, details);
+    setUsers(cur => cur.map(u => u.id === userId ? { ...u, ...details } : u));
+  };
+
   const handleDeleteVendor = async (v) => {
     const memberCount = users.filter(u => u.vendorId === v.id).length;
     if (!confirm(`Delete vendor "${v.name}"?${memberCount ? ` Its ${memberCount} interviewer(s) will become unassigned, not removed.` : ""}`)) return;
@@ -1000,6 +1017,8 @@ export default function SettingsPage() {
           handleAddPayRate={handleAddPayRate}
           handleDeletePayRateKey={handleDeletePayRateKey}
           handleBackdateRow={handleBackdateRow}
+          handleUpdateVendorBillingDetails={handleUpdateVendorBillingDetails}
+          handleUpdatePanelistBillingDetails={handleUpdatePanelistBillingDetails}
         />
       )}
 

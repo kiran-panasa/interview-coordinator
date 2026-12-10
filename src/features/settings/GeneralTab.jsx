@@ -1,11 +1,12 @@
 import { useRef, useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Tag, Layers, ListChecks, Plus, Pencil, Trash2, X, FolderKanban, BellRing, Building2, Users, CalendarClock, Coffee, AlarmClockOff } from "lucide-react";
+import { Tag, Layers, ListChecks, Plus, Pencil, Trash2, X, FolderKanban, BellRing, Building2, Users, CalendarClock, Coffee, AlarmClockOff, Receipt } from "lucide-react";
 import {
   subscribeToNudgeReminderSettings, updateNudgeReminderSettings,
   subscribeToSelfBookCutoffSettings, updateSelfBookCutoffSettings,
   subscribeToInterviewerBreakSettings, updateInterviewerBreakSettings,
   subscribeToFeedbackDeadlineSettings, updateFeedbackDeadlineSettings,
+  getCompanyProfile, setCompanyProfile,
   updateProgram,
 } from "../../api/firestore";
 import { useTemplates } from "../../hooks/queries";
@@ -151,8 +152,79 @@ export default function GeneralTab({
     }
   };
 
+  const [profileForm,   setProfileForm]   = useState(null);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileSaved,  setProfileSaved]  = useState(false);
+
+  useEffect(() => { getCompanyProfile().then(setProfileForm); }, []);
+
+  const handleSaveCompanyProfile = async () => {
+    setProfileSaving(true);
+    try {
+      await setCompanyProfile(profileForm, currentUser.uid);
+      setProfileSaved(true);
+      setTimeout(() => setProfileSaved(false), 2000);
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
   return (
     <div>
+      {/* Company Billing Profile — NxtWave's own fixed "Billed To" details,
+         printed on every invoice (src/utils/invoiceDocument.js). Set once
+         here, never editable per-vendor/per-invoice — see the Vendors
+         section below and Settings → Pay Rates for the OTHER side ("Billed
+         By"), which IS per-vendor/per-panelist editable. */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
+        className="mb-8"
+      >
+        <SectionTitle icon={Receipt} label="Company Billing Profile" />
+        <div className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft p-5">
+          <p className="text-xs text-gray-400 mb-4">
+            Your own company's details, printed as "Billed To" on every invoice — set once here, not per invoice.
+            Each vendor's/panelist's own "Billed By" details are set separately, under Settings → Pay Rates.
+          </p>
+          {!profileForm ? (
+            <p className="text-xs text-gray-400">Loading…</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Company Name</label>
+                <input value={profileForm.name}
+                  onChange={e => setProfileForm(f => ({ ...f, name: e.target.value }))}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Address</label>
+                <textarea rows={2} value={profileForm.address}
+                  onChange={e => setProfileForm(f => ({ ...f, address: e.target.value }))}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">GSTIN</label>
+                <input value={profileForm.gstin}
+                  onChange={e => setProfileForm(f => ({ ...f, gstin: e.target.value }))}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">PAN</label>
+                <input value={profileForm.pan}
+                  onChange={e => setProfileForm(f => ({ ...f, pan: e.target.value }))}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+            </div>
+          )}
+          <div className="flex items-center gap-3 mt-4">
+            <Button variant="primary" size="sm" onClick={handleSaveCompanyProfile} disabled={!profileForm || profileSaving}>
+              {profileSaving ? "Saving…" : "Save"}
+            </Button>
+            {profileSaved && <span className="text-xs font-semibold text-emerald-600">Saved.</span>}
+          </div>
+        </div>
+      </motion.div>
+
       {/* Nudge Reminders */}
       <motion.div
         initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}

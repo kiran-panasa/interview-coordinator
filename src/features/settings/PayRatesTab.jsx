@@ -485,7 +485,66 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
   );
 }
 
-function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handleDeletePayRateKey, handleBackdateRow, delay }) {
+// A small click-to-expand form for the "Billed By" details printed on an
+// invoice's header (src/utils/invoiceDocument.js) — an "Invoiced" vendor's
+// own company details, or one "Individual" panelist's own simpler details.
+// NxtWave's own "Billed To" details are a separate fixed constant
+// (src/utils/companyProfile.js) and have no editor anywhere — only the
+// vendor's/panelist's own side is ever editable here.
+function BillingDetailsEditor({ fields, values, onSave }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState({});
+  const hasAny = fields.some(f => values[f.key]);
+
+  const startEditing = () => {
+    setDraft(Object.fromEntries(fields.map(f => [f.key, values[f.key] || ""])));
+    setOpen(true);
+  };
+  const save = () => { onSave(draft); setOpen(false); };
+
+  if (!open) {
+    return (
+      <button onClick={startEditing} className="text-[11px] font-semibold text-brand-600 hover:underline">
+        {hasAny ? "Edit Billing Details" : "+ Add Billing Details"}
+      </button>
+    );
+  }
+  return (
+    <div className="mt-1 mb-3 p-3 bg-gray-50 rounded-xl border border-gray-100 space-y-2 max-w-md">
+      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Billing Details (shown on their invoice as "Billed By")</p>
+      {fields.map(f => (
+        <div key={f.key}>
+          <label className="block text-[10px] text-gray-500 mb-0.5">{f.label}</label>
+          {f.textarea ? (
+            <textarea value={draft[f.key] || ""} onChange={e => setDraft(d => ({ ...d, [f.key]: e.target.value }))}
+              rows={2} className="w-full text-xs border border-gray-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-brand-400" />
+          ) : (
+            <input value={draft[f.key] || ""} onChange={e => setDraft(d => ({ ...d, [f.key]: e.target.value }))}
+              className="w-full text-xs border border-gray-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-brand-400" />
+          )}
+        </div>
+      ))}
+      <div className="flex gap-3 pt-1">
+        <button onClick={save} className="text-xs font-semibold text-white bg-brand-600 rounded-lg px-3 py-1 hover:bg-brand-700 transition-colors">Save</button>
+        <button onClick={() => setOpen(false)} className="text-xs font-semibold text-gray-500 hover:underline">Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+const VENDOR_BILLING_FIELDS = [
+  { key: "billingAddress", label: "Address", textarea: true },
+  { key: "billingEmail",   label: "Email" },
+  { key: "billingPhone",   label: "Phone" },
+  { key: "billingGstin",   label: "GSTIN" },
+  { key: "billingPan",     label: "PAN" },
+];
+const PANELIST_BILLING_FIELDS = [
+  { key: "billingAddress", label: "Address", textarea: true },
+  { key: "billingPan",     label: "PAN" },
+];
+
+function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handleDeletePayRateKey, handleBackdateRow, handleUpdateVendorBillingDetails, handleUpdatePanelistBillingDetails, delay }) {
   const isInvoiced = v.billingType === "invoiced";
 
   // Curried per scope (the flat vendor-level rate, or one specific
@@ -527,8 +586,12 @@ function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handle
         </p>
       </div>
       {isInvoiced ? (
-        <SingleScopeGrid vendorId={v.id} interviewerId={null} rates={rates} allPrograms={allPrograms}
-          onUpsertCell={upsertCellFor(null)} deleteRateKey={handleDeletePayRateKey} onBackdate={handleBackdateRow} />
+        <>
+          <BillingDetailsEditor fields={VENDOR_BILLING_FIELDS} values={v}
+            onSave={details => handleUpdateVendorBillingDetails(v.id, details)} />
+          <SingleScopeGrid vendorId={v.id} interviewerId={null} rates={rates} allPrograms={allPrograms}
+            onUpsertCell={upsertCellFor(null)} deleteRateKey={handleDeletePayRateKey} onBackdate={handleBackdateRow} />
+        </>
       ) : panelists.length === 0 ? (
         <p className="text-xs text-gray-400">No active interviewers here yet.</p>
       ) : (
@@ -538,7 +601,9 @@ function VendorCard({ v, rates, panelists, allPrograms, handleAddPayRate, handle
         <div className="space-y-5">
           {panelists.map((p, i) => (
             <div key={p.id} className={i > 0 ? "pt-5 border-t border-gray-100" : ""}>
-              <p className="text-xs font-bold text-gray-600 mb-2">{p.displayName || p.email}</p>
+              <p className="text-xs font-bold text-gray-600 mb-1">{p.displayName || p.email}</p>
+              <BillingDetailsEditor fields={PANELIST_BILLING_FIELDS} values={p}
+                onSave={details => handleUpdatePanelistBillingDetails(p.id, details)} />
               <SingleScopeGrid vendorId={v.id} interviewerId={p.id}
                 rates={rates.filter(r => r.interviewerId === p.id)}
                 allPrograms={allPrograms}
@@ -644,6 +709,7 @@ function DefaultPercentagesCard({ defaults, onChange }) {
 export default function PayRatesTab({
   payRates, vendors, users, allPrograms, payRateDefaults, handleSetPayRateDefaultPercentage,
   handleAddPayRate, handleDeletePayRateKey, handleBackdateRow,
+  handleUpdateVendorBillingDetails, handleUpdatePanelistBillingDetails,
 }) {
   return (
     <div className="space-y-5">
@@ -678,6 +744,8 @@ export default function PayRatesTab({
             <VendorCard key={v.id} v={v} rates={rates} panelists={panelists} allPrograms={allPrograms}
               handleAddPayRate={handleAddPayRate} handleDeletePayRateKey={handleDeletePayRateKey}
               handleBackdateRow={handleBackdateRow}
+              handleUpdateVendorBillingDetails={handleUpdateVendorBillingDetails}
+              handleUpdatePanelistBillingDetails={handleUpdatePanelistBillingDetails}
               delay={i * 0.03}
             />
           );

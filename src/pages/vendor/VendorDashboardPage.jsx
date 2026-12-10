@@ -1015,7 +1015,7 @@ export default function VendorDashboardPage() {
                               </div>
                               <div className="flex items-center gap-3">
                                 <p className="text-base font-bold text-gray-900">₹{inv.total.toLocaleString("en-IN")}</p>
-                                <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv); }}
+                                <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv, vendor); }}
                                   className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
                                   <Printer className="w-3.5 h-3.5" /> Print / PDF
                                 </button>

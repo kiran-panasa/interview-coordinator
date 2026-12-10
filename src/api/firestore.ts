@@ -24,3 +24,4 @@ export * from "./panelistAuditRubrics";
 export * from "./payRates";
 export * from "./payRateDefaults";
 export * from "./invoices";
+export * from "./companyProfile";

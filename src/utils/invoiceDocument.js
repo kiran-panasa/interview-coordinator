@@ -1,5 +1,6 @@
 import { formatDate } from "./dates";
 import { programHue, durationHue } from "./invoiceColors";
+import { getCompanyProfile } from "../api/companyProfile";
 
 // Same window.open + document.write + auto-print pattern AboutPage.jsx's
 // own openPrintWindow already uses for the Interviewer/Content Team guides
@@ -10,7 +11,12 @@ const STYLES = `
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1f2937;max-width:800px;margin:40px auto;padding:0 24px;}
   h1{font-size:22px;margin:0 0 4px;}
   .sub{color:#6b7280;font-size:13px;margin:0 0 28px;}
-  .meta{display:flex;justify-content:space-between;margin-bottom:24px;font-size:13px;}
+  .billing{display:flex;justify-content:space-between;gap:24px;margin-bottom:20px;}
+  .billing-col{flex:1;}
+  .billing-label{font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:#9ca3af;margin:0 0 4px;}
+  .billing-name{font-size:14px;font-weight:700;color:#111827;margin:0 0 2px;}
+  .billing-line{font-size:12px;color:#4b5563;margin:0 0 2px;line-height:1.5;}
+  .meta{display:flex;justify-content:space-between;margin-bottom:24px;font-size:13px;padding-bottom:16px;border-bottom:1px solid #f3f4f6;}
   .meta div{line-height:1.6;}
   .meta b{display:block;color:#111827;font-size:14px;}
   table{width:100%;border-collapse:collapse;margin-bottom:28px;font-size:13px;}
@@ -83,22 +89,62 @@ function lineItemsTable(lineItems, total) {
     </table>`;
 }
 
-export function openInvoicePrintWindow(invoice) {
+// The "Billed By" side's details — this vendor's own company billing
+// details (scope "vendor") or this panelist's own simpler details (scope
+// "individual"), from the live Vendor/User record (src/types.ts) passed in
+// by the caller (not frozen on the invoice itself, so an address fixed
+// AFTER an older invoice was generated still prints correctly today).
+// `record` is optional — an older caller or a record that hasn't loaded
+// yet just prints the name with no further details.
+function billedByDetails(invoice, record) {
+  const name = invoice.vendorName || invoice.interviewerName || "—";
+  if (!record) return { name, address: "", email: "", phone: "", gstin: "", pan: "" };
+  return invoice.scope === "vendor"
+    ? { name, address: record.billingAddress || "", email: record.billingEmail || "", phone: record.billingPhone || "", gstin: record.billingGstin || "", pan: record.billingPan || "" }
+    : { name, address: record.billingAddress || "", email: "", phone: "", gstin: "", pan: record.billingPan || "" };
+}
+
+function billingColumn(label, details) {
+  const lines = [
+    details.address && `<p class="billing-line">${esc(details.address).replace(/\n/g, "<br/>")}</p>`,
+    details.email && `<p class="billing-line">${esc(details.email)}</p>`,
+    details.phone && `<p class="billing-line">${esc(details.phone)}</p>`,
+    details.gstin && `<p class="billing-line">GSTIN: ${esc(details.gstin)}</p>`,
+    details.pan && `<p class="billing-line">PAN: ${esc(details.pan)}</p>`,
+  ].filter(Boolean).join("");
+  return `<div class="billing-col"><p class="billing-label">${label}</p><p class="billing-name">${esc(details.name)}</p>${lines}</div>`;
+}
+
+// `billedByRecord` is the live Vendor doc (scope "vendor") or User doc
+// (scope "individual") this invoice belongs to — its own "Billed By"
+// company/personal billing details (src/types.ts), looked up by the caller
+// since the invoice itself only ever freezes vendorId/interviewerId, not
+// their billing details. NxtWave's own fixed "Billed To" profile
+// (src/api/companyProfile.ts) is fetched here directly — it's a single
+// app-wide settings doc, never per-invoice.
+export function openInvoicePrintWindow(invoice, billedByRecord) {
   const w = window.open("", "_blank");
   if (!w) { alert("Please allow popups for this site to view the invoice."); return; }
-  const billedTo = invoice.vendorName || invoice.interviewerName || "—";
-  const body = `
-    <h1>Invoice</h1>
-    <p class="sub">NxtWave Interview Coordinator</p>
-    <div class="meta">
-      <div><b>${esc(billedTo)}</b>${invoice.scope === "vendor" ? "Vendor" : "Individual Panelist"}</div>
-      <div style="text-align:right;">
-        Period: ${formatDate(invoice.periodStart)} – ${formatDate(invoice.periodEnd)}<br/>
-        Generated: ${formatDate(invoice.generatedAt.slice(0, 10))}
+  const billedBy = billedByDetails(invoice, billedByRecord);
+  getCompanyProfile().then(companyProfile => {
+    const billedTo = { name: companyProfile.name || "—", address: companyProfile.address, gstin: companyProfile.gstin, pan: companyProfile.pan };
+    const body = `
+      <h1>Invoice</h1>
+      <p class="sub">NxtWave Interview Coordinator</p>
+      <div class="billing">
+        ${billingColumn("Billed By", billedBy)}
+        ${billingColumn("Billed To", billedTo)}
       </div>
-    </div>
-    ${lineItemsTable(invoice.lineItems, invoice.total)}
-  `;
-  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><title>Invoice — ${esc(billedTo)}</title><style>${STYLES}</style></head><body>${body}<script>window.onload=function(){setTimeout(function(){window.print();},400);}<\/script></body></html>`);
-  w.document.close();
+      <div class="meta">
+        <div>${invoice.scope === "vendor" ? "Vendor Invoice" : "Individual Panelist Invoice"}</div>
+        <div style="text-align:right;">
+          Period: ${formatDate(invoice.periodStart)} – ${formatDate(invoice.periodEnd)}<br/>
+          Generated: ${formatDate(invoice.generatedAt.slice(0, 10))}
+        </div>
+      </div>
+      ${lineItemsTable(invoice.lineItems, invoice.total)}
+    `;
+    w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><title>Invoice — ${esc(billedBy.name)}</title><style>${STYLES}</style></head><body>${body}<script>window.onload=function(){setTimeout(function(){window.print();},400);}<\/script></body></html>`);
+    w.document.close();
+  });
 }

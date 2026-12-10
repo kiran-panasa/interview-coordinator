@@ -67,6 +67,14 @@ export async function setVendorBillingType(id: string, billingType: "invoiced" |
   await updateDoc(doc(db, "vendors", id), { billingType });
 }
 
+// This vendor's own "Billed By" details for its invoice header (Settings →
+// Pay Rates, "Invoiced" vendors only) — see the Vendor type's own comment.
+export async function updateVendorBillingDetails(id: string, details: {
+  billingAddress?: string; billingEmail?: string; billingPhone?: string; billingGstin?: string; billingPan?: string;
+}): Promise<void> {
+  await updateDoc(doc(db, "vendors", id), details);
+}
+
 // Un-assigns every interviewer currently under this vendor before deleting
 // it — otherwise they'd be left pointing at a vendor id that no longer
 // resolves to anything, which would silently vanish from every filter
