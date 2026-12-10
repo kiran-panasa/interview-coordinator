@@ -155,7 +155,16 @@ export async function getUserByEmail(email: string): Promise<User | null> {
   return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() } as User;
 }
 
-export async function getInviteByEmail(email: string): Promise<Invite | null> {
+// A falsy email (an anonymous Firebase Auth user — e.g. the student
+// self-book flow's signInAnonymously, see AuthContext.jsx's own comment on
+// this exact hazard — has none) used to throw here (.toLowerCase() on
+// null/undefined), which the caller treated as "no invite for this email"
+// and rejected/deleted the signed-in account outright. Failing safe to
+// "no invite" directly, with no Firestore round-trip at all, removes that
+// footgun at its root instead of relying on every caller to know never to
+// pass one through.
+export async function getInviteByEmail(email: string | null | undefined): Promise<Invite | null> {
+  if (!email) return null;
   const snap = await getDocs(query(
     collection(db, "invites"),
     where("email", "==", email.toLowerCase().trim()),
@@ -164,7 +173,9 @@ export async function getInviteByEmail(email: string): Promise<Invite | null> {
   return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() } as Invite;
 }
 
-export async function getAnyInviteByEmail(email: string): Promise<Invite | null> {
+// Same fail-safe-on-no-email guard as getInviteByEmail above.
+export async function getAnyInviteByEmail(email: string | null | undefined): Promise<Invite | null> {
+  if (!email) return null;
   const snap = await getDocs(query(
     collection(db, "invites"),
     where("email", "==", email.toLowerCase().trim()),

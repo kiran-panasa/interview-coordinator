@@ -176,8 +176,16 @@ export function AuthProvider({ children }) {
   const [connectionLost, setConnectionLost] = useState(false);
   useEffect(() => onFirestoreListenerError(() => setConnectionLost(true)), []);
 
+  // Guards against the same anonymous-session hazard the onAuthStateChanged
+  // listener above does — loadProfile has no email/users doc to work with
+  // for an anonymous user and would reject/delete the session. Not reachable
+  // today (the only caller, ProfilePage.jsx, is an interviewer-only page an
+  // anonymous student session never reaches) but nothing about this
+  // function's own name/signature warns a future caller away from it, so
+  // it's checked here too rather than left as something every caller has
+  // to independently know to avoid.
   const refreshProfile = useCallback(() => {
-    if (currentUser) loadProfile(currentUser);
+    if (currentUser && !currentUser.isAnonymous) loadProfile(currentUser);
   }, [currentUser]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Best-effort nuke of this origin's local storage/IndexedDB (where a
