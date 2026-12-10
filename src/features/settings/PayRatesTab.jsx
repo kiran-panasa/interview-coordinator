@@ -658,7 +658,14 @@ export default function PayRatesTab({
         </h2>
       </div>
 
-      <DefaultPercentagesCard defaults={payRateDefaults} onChange={handleSetPayRateDefaultPercentage} />
+      {/* Sticky so it's always reachable while scrolling through a long
+         vendor list below — it's the one control that applies everywhere,
+         not scoped to any one vendor card, so it shouldn't scroll away with
+         them. bg-gray-50 matches the page background (AdminLayout) so
+         vendor cards visibly pass underneath it instead of showing through. */}
+      <div className="sticky top-0 z-10 bg-gray-50 pb-1 -mx-4 px-4 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8">
+        <DefaultPercentagesCard defaults={payRateDefaults} onChange={handleSetPayRateDefaultPercentage} />
+      </div>
 
       {vendors.length === 0 ? (
         <p className="text-xs text-gray-400">No vendors defined yet — add one under Settings → General first.</p>
