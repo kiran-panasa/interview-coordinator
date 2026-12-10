@@ -22,6 +22,7 @@ import InvoiceBreakdown from "../../features/interviews/InvoiceBreakdown";
 import { exportInterviewerStats } from "../../utils/interviewerStatsExport";
 import { countsAsCompletedWork } from "../../utils/interviewCompletionStats";
 import DatePicker from "../../components/DatePicker";
+import Modal from "../../components/Modal";
 import SkillsSelect from "../../components/SkillsSelect";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { PAYABLE_OUTCOMES } from "../../types";
@@ -262,6 +263,7 @@ export default function VendorDashboardPage() {
   // there's nothing to preview/save here, just what's already been issued.
   const [pastInvoices,   setPastInvoices]   = useState([]);
   const [expandedInvoiceId, setExpandedInvoiceId] = useState(null);
+  const expandedInvoice = pastInvoices.find(inv => inv.id === expandedInvoiceId) || null;
 
   // Normal path (a vendor contact's own account, real vendor role or an
   // admin/interviewer also designated one) always uses their OWN
@@ -995,12 +997,11 @@ export default function VendorDashboardPage() {
                       <div className="space-y-2.5">
                         {pastInvoices.map(inv => {
                           const status = inv.status || "pending_confirmation";
-                          const isOpen = expandedInvoiceId === inv.id;
                           return (
                           <Card key={inv.id} className="overflow-hidden">
                             <div role="button" tabIndex={0}
-                              onClick={() => setExpandedInvoiceId(cur => cur === inv.id ? null : inv.id)}
-                              onKeyDown={e => { if (e.key === "Enter") setExpandedInvoiceId(cur => cur === inv.id ? null : inv.id); }}
+                              onClick={() => setExpandedInvoiceId(inv.id)}
+                              onKeyDown={e => { if (e.key === "Enter") setExpandedInvoiceId(inv.id); }}
                               className="p-4 flex items-center justify-between gap-3 flex-wrap cursor-pointer hover:bg-gray-50/60 transition-colors">
                               <div>
                                 <p className="text-sm font-bold text-gray-800">{formatDate(inv.periodStart)} – {formatDate(inv.periodEnd)}</p>
@@ -1021,22 +1022,6 @@ export default function VendorDashboardPage() {
                                 </button>
                               </div>
                             </div>
-                            {isOpen && (
-                              <div className="px-4 pb-4 border-t border-gray-100 pt-4 space-y-3">
-                                <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total} />
-                                {!isAdminBrowsing && status === "pending_confirmation" && (
-                                  <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
-                                    <p className="text-xs text-amber-800">
-                                      I confirm the interview counts and payment amount above are accurate.
-                                    </p>
-                                    <button onClick={e => { e.stopPropagation(); handleConfirmInvoice(inv); }}
-                                      className="flex-shrink-0 text-xs font-semibold text-white bg-brand-600 rounded-full px-4 py-1.5 hover:bg-brand-700 transition-colors">
-                                      Confirm &amp; Proceed
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            )}
                           </Card>
                           );
                         })}
@@ -1044,6 +1029,26 @@ export default function VendorDashboardPage() {
                     )}
                   </div>
                   )}
+
+                  <Modal open={!!expandedInvoiceId} onClose={() => setExpandedInvoiceId(null)}
+                    title={expandedInvoice ? `${formatDate(expandedInvoice.periodStart)} – ${formatDate(expandedInvoice.periodEnd)}` : ""} wide>
+                    {expandedInvoice && (
+                      <div className="space-y-3">
+                        <InvoiceBreakdown lineItems={expandedInvoice.lineItems} panelists={expandedInvoice.panelists} total={expandedInvoice.total} showPanelists={false} />
+                        {!isAdminBrowsing && (expandedInvoice.status || "pending_confirmation") === "pending_confirmation" && (
+                          <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+                            <p className="text-xs text-amber-800">
+                              I confirm the interview counts and payment amount above are accurate.
+                            </p>
+                            <button onClick={() => handleConfirmInvoice(expandedInvoice)}
+                              className="flex-shrink-0 text-xs font-semibold text-white bg-brand-600 rounded-full px-4 py-1.5 hover:bg-brand-700 transition-colors">
+                              Confirm &amp; Proceed
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </Modal>
                 </div>
               )}
             </>
