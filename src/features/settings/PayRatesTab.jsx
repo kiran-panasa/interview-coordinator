@@ -67,14 +67,15 @@ export function RowHistoryButton({ payRates, duration, groupLabel, groupIds, out
                       {p.to ? (
                         `${p.from} – ${p.to}`
                       ) : needsBackdate && onBackdate ? (
-                        // The current/only period just says "Ongoing" — its
-                        // own start date isn't meaningful yet when nothing's
-                        // ever been revised (just says when this row was
-                        // first typed in, not a real change). One click
-                        // backdates it to the SAME default a brand-new entry
-                        // already gets (defaultRateEffectiveFrom) — no date
-                        // to pick, nothing to get wrong — the one exception
-                        // to "never edit a rate in place" (see
+                        // The date shown is always real and visible — no
+                        // clicking needed to see it. Only a row that's never
+                        // actually been revised yet (nothing to protect) AND
+                        // is still later than the default cutoff gets the
+                        // backdate action too: one click sets it to the SAME
+                        // default a brand-new entry already gets
+                        // (defaultRateEffectiveFrom) — no date to pick,
+                        // nothing to get wrong — the one exception to "never
+                        // edit a rate in place" (see
                         // updatePayRatesEffectiveFrom's own comment). Once a
                         // real revision exists (a 2nd period), this
                         // disappears — that start date becomes real history
@@ -82,12 +83,10 @@ export function RowHistoryButton({ payRates, duration, groupLabel, groupIds, out
                         <button onClick={() => onBackdate(rowRateIds, defaultEffectiveFrom)}
                           title={`Backdate to ${defaultEffectiveFrom} — this row has never actually been revised yet`}
                           className="underline decoration-dashed decoration-gray-300 underline-offset-2 hover:text-brand-600 hover:decoration-brand-400">
-                          Ongoing (click to backdate)
+                          {p.from} · Ongoing
                         </button>
-                      ) : isOnlyPeriod ? (
-                        "Ongoing"
                       ) : (
-                        `${p.from} – ongoing`
+                        `${p.from} · Ongoing`
                       )}
                     </td>
                   </tr>
