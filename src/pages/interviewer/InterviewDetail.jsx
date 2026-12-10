@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { formatDate, formatDateShort, parseInterviewStart, addMinutesToTimeLabel, formatTimeLabel } from "../../utils/dates";
 import { useParams, Link } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -13,7 +13,7 @@ import {
   DEFAULT_FEEDBACK_QUESTIONS, getTemplate,
   getActiveAdmins, getCandidate, getInterview, createNotification,
 } from "../../api/firestore";
-import { scheduleInterviewMeet, markInterviewCancelled } from "../../api/interviews";
+import { scheduleInterviewMeet, markInterviewCancelled, refreshMeetLink } from "../../api/interviews";
 import PanelistAuditModal from "../../features/interviews/PanelistAuditModal";
 import { getUnratedVerdictDomains } from "../../utils/templateEngine";
 import { callAppsScript } from "../../lib/appsScript";
@@ -132,6 +132,23 @@ export default function InterviewDetail() {
     const t = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(t);
   }, []);
+
+  // Auto-heals this interview if it's stuck with an eventId but no
+  // meetLink yet — same gap as Admin -> Interviews' own retry (and
+  // MyInterviewsPage's), which only fire from someone ELSE's browser tab.
+  // This is the page the panelist is most likely to have open right before
+  // they need to actually join, so it gets its own retry too, once per
+  // mount. See the admin page's matching comment for why this happens at
+  // all (Google sometimes creates the Meet room well after the Calendar
+  // event itself).
+  const meetLinkRetriedRef = useRef(false);
+  useEffect(() => {
+    if (!interview || meetLinkRetriedRef.current) return;
+    if (interview.eventId && !interview.meetLink && interview.status !== "cancelled" && interview.status !== "declined") {
+      meetLinkRetriedRef.current = true;
+      refreshMeetLink(interview.id, interview.eventId).catch(e => console.error(`Background Meet link retry failed for ${interview.id}:`, e));
+    }
+  }, [interview]);
 
   // Resume now creates a separate interview record per session (the
   // original Partially Completed record is left untouched) rather than

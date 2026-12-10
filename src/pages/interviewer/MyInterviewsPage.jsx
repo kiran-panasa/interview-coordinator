@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { CalendarClock, MessageSquare } from "lucide-react";
 import { useAuth } from "../../AuthContext";
 import { useInterviewerInterviews } from "../../hooks/subscriptions";
+import { refreshMeetLink } from "../../api/interviews";
 import { subscribeToFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
 import { isFeedbackOverdue, isFeedbackLate } from "../../utils/feedbackDeadline";
 import Badge from "../../components/Badge";
@@ -37,6 +38,29 @@ export default function MyInterviewsPage() {
   const interviews = useInterviewerInterviews(userProfile?.email, userProfile?.id);
   const [feedbackDeadlineSettings, setFeedbackDeadlineSettings] = useState(null);
   useEffect(() => subscribeToFeedbackDeadlineSettings(setFeedbackDeadlineSettings), []);
+
+  // Auto-heals a row stuck with an eventId but no meetLink yet — Google
+  // sometimes creates the Meet room noticeably later than the Calendar
+  // event, later than the couple of retries scheduleInterviewMeet/
+  // getMeetLink already do right when it's first scheduled. Previously the
+  // only thing that ever retried this again later was the SAME effect on
+  // Admin -> Interviews, which only fires for rows within whatever date
+  // range an admin happens to have that page open to — this interviewer's
+  // own upcoming interviews are a far more reliable place to catch it
+  // before they actually need to join. See that page's own comment.
+  const meetLinkRetried = useRef(new Set());
+  useEffect(() => {
+    const stuck = interviews.filter(iv =>
+      iv.eventId && !iv.meetLink && iv.status !== "cancelled" && iv.status !== "declined"
+      && !meetLinkRetried.current.has(iv.id)
+    );
+    stuck.forEach((iv, i) => {
+      meetLinkRetried.current.add(iv.id);
+      setTimeout(() => {
+        refreshMeetLink(iv.id, iv.eventId).catch(err => console.error(`Background Meet link retry failed for ${iv.id}:`, err));
+      }, i * 4000);
+    });
+  }, [interviews]);
   const [searchParams] = useSearchParams();
   const highlightId = searchParams.get("highlight");
   // A notification click can point at a cancelled/old interview that the
