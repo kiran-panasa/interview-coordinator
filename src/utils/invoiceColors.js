@@ -42,7 +42,7 @@ function badgeStyle(hex) {
 // matters far more here than a given program always being the exact same
 // color across completely different invoices/vendors. Falls back to a
 // hash if the name is somehow missing from its own "ordered" list.
-function programHue(programName, orderedProgramNames) {
+export function programHue(programName, orderedProgramNames) {
   const idx = (orderedProgramNames || []).indexOf(programName);
   return CATEGORICAL_HUES[(idx === -1 ? hashIndex(programName, CATEGORICAL_HUES.length) : idx) % CATEGORICAL_HUES.length];
 }
@@ -63,7 +63,7 @@ export function durationDotColor(duration) {
   return durationHue(duration);
 }
 
-function durationHue(duration) {
+export function durationHue(duration) {
   const canonicalIdx = CANONICAL_DURATIONS.indexOf(duration);
   const idx = canonicalIdx !== -1 ? canonicalIdx : hashIndex(duration, CATEGORICAL_HUES.length);
   // Read from the opposite end of the same sequence Program uses, so the

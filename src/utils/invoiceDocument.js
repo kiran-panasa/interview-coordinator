@@ -1,4 +1,5 @@
 import { formatDate } from "./dates";
+import { programHue, durationHue } from "./invoiceColors";
 
 // Same window.open + document.write + auto-print pattern AboutPage.jsx's
 // own openPrintWindow already uses for the Interviewer/Content Team guides
@@ -19,6 +20,14 @@ const STYLES = `
   .missing{color:#b45309;}
   .total-row td{border-top:2px solid #111827;border-bottom:none;font-weight:700;font-size:15px;padding-top:12px;}
   h2{font-size:14px;margin:0 0 10px;}
+  /* Same colored-badge treatment as the on-screen breakdown
+     (InvoiceBreakdown.jsx) — text stays plain gray always, the hue is
+     just a background tint + dot, never the identity carrier, so it
+     degrades gracefully if a printer/PDF viewer drops background colors.
+     print-color-adjust forces the tint to actually show up when printed
+     or saved as PDF instead of silently going white. */
+  .badge{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:600;color:#374151;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  .dot{width:6px;height:6px;border-radius:999px;flex-shrink:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   @media print{ body{margin:20px auto;} }
 `;
 
@@ -42,12 +51,22 @@ const MISSING_REASON_LABEL = {
   not_yet_effective: "rate starts after this interview's date",
 };
 
+// Same colored-badge logic as InvoiceBreakdown.jsx's CategoryBadge, just
+// built as a plain HTML/CSS string here since this document has no React.
+function badge(label, hex) {
+  return `<span class="badge" style="background:${hex}14;box-shadow:inset 0 0 0 1px ${hex}40"><span class="dot" style="background:${hex}"></span>${esc(label)}</span>`;
+}
+
 function lineItemsTable(lineItems, total) {
   const showsProgramColumn = lineItems.some(l => l.programName);
+  // Sorted so color assignment is stable regardless of row order, and
+  // scoped to just this invoice's own programs so two different ones
+  // shown together here never land on the same badge color.
+  const programOrder = [...new Set(lineItems.map(l => l.programName).filter(Boolean))].sort();
   const rows = lineItems.map(l => `
     <tr>
-      ${showsProgramColumn ? `<td>${esc(l.programName || "—")}</td>` : ""}
-      <td>${l.duration} min</td>
+      ${showsProgramColumn ? `<td>${l.programName ? badge(l.programName, programHue(l.programName, programOrder)) : "—"}</td>` : ""}
+      <td>${badge(`${l.duration} min`, durationHue(l.duration))}</td>
       <td>${OUTCOME_LABEL[l.outcome] || l.outcome}</td>
       <td class="num">${l.count}</td>
       <td class="num">${l.hasRate ? `₹${l.rate.toLocaleString("en-IN")}`
