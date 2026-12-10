@@ -42,6 +42,7 @@ function computeBookableSlots(invite, rawSlots, busyWindowsByInterviewer, loadBy
 export default function InlineSlotPicker({ invite, onBooked, ensureInvite }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState(false);
   const [slots, setSlots] = useState([]);
   const [busyWindowsByInterviewer, setBusyWindowsByInterviewer] = useState({});
   const [loadByInterviewer, setLoadByInterviewer] = useState({});
@@ -90,13 +91,18 @@ export default function InlineSlotPicker({ invite, onBooked, ensureInvite }) {
       setSlots(s);
       setBusyWindowsByInterviewer(bw);
       setLoadByInterviewer(load);
+      setFetchError(false);
       // Only worth emailing admins about once a real invite exists to
       // reference — a virtual (not-yet-created) draft has no id to attach
       // the notification/flag to.
       if (!forceRefresh && invite.id && computeBookableSlots(invite, s, bw, load).length === 0) notifyAdminsNoSlotsAvailable(invite);
       return { s, bw };
     } catch {
-      setSlots([]);
+      // A failed fetch (dropped connection, stale auth token, etc.) must
+      // never collapse into the same "No slots available" state as a
+      // genuinely empty result — that told candidates to just wait it out
+      // when retrying (or reloading) was actually what they needed to do.
+      setFetchError(true);
       return { s: [], bw: {} };
     }
   };
@@ -300,7 +306,11 @@ export default function InlineSlotPicker({ invite, onBooked, ensureInvite }) {
     return (
       <div className="space-y-3">
         <SelfBookCutoffBanner compact />
-        <p className="text-sm text-gray-400 py-4 text-center">No slots available right now — please check back later.</p>
+        {fetchError ? (
+          <p className="text-sm text-amber-600 py-4 text-center">Couldn't load slots — check your connection and try again.</p>
+        ) : (
+          <p className="text-sm text-gray-400 py-4 text-center">No slots available right now — please check back later.</p>
+        )}
         <button onClick={handleRefresh} disabled={refreshing}
           className="flex items-center justify-center gap-1.5 w-full text-xs font-semibold text-brand-600 hover:text-brand-700 py-2 transition-colors">
           <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} /> {refreshing ? "Refreshing…" : "Refresh Slots"}
