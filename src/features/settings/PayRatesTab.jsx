@@ -276,25 +276,20 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
   const existingOutcomes = [...new Set(currentRates.map(r => r.outcome))];
   const [durations, setDurations] = useState(() => [...new Set([...DEFAULT_DURATIONS, ...existingDurations])].sort((a, b) => a - b));
   // "Completed" always shows (every other outcome's "NN%" entry needs it as
-  // a base) — every other outcome only shows if it already has a rate
-  // SOMEWHERE in this table; a genuinely empty column stays out of the way
-  // until "+ Add Outcome" brings it in on demand, and drops out again on
-  // the next load if it's still never been given a rate.
-  const [outcomes, setOutcomes] = useState(() => PAY_RATE_OUTCOMES.filter(o => o === "completed" || existingOutcomes.includes(o)));
-  // Picks up an outcome that just got a rate from OUTSIDE a direct "+ Add
-  // Outcome" click — namely the global default-% autofill (see
-  // handleAddPayRate, SettingsPage.jsx), which can silently give a scope
-  // its first-ever Partially Completed/No Show rate the moment a Completed
-  // one is entered. Without this, that new column's data would exist but
-  // stay invisible here until the next full page load re-seeded `outcomes`
-  // from it.
-  useEffect(() => {
-    setOutcomes(cur => {
-      const missing = existingOutcomes.filter(o => !cur.includes(o));
-      return missing.length ? [...cur, ...missing] : cur;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [existingOutcomes.join(",")]);
+  // a base). Every other outcome column is DERIVED, not stored — it shows
+  // if it either already has a rate SOMEWHERE in this table, or was just
+  // opted into locally via "+ Add Outcome" but hasn't been given a rate
+  // yet (locallyAddedOutcomes, this component's own pending additions).
+  // Deriving it fresh every render (rather than seeding a stale copy once
+  // and only ever adding to it) means a column also disappears the moment
+  // its last rate goes away for ANY reason — including from somewhere else
+  // entirely, like a Default % outcome being deleted in the card above
+  // (handleSetPayRateDefaultPercentage, SettingsPage.jsx), which cascades
+  // the delete down to every vendor/panelist's auto-filled sibling rate —
+  // without that, this grid would keep showing an empty leftover column
+  // until the next full page load.
+  const [locallyAddedOutcomes, setLocallyAddedOutcomes] = useState([]);
+  const outcomes = PAY_RATE_OUTCOMES.filter(o => o === "completed" || existingOutcomes.includes(o) || locallyAddedOutcomes.includes(o));
   const [addingDuration, setAddingDuration] = useState(false);
   const [newDuration, setNewDuration] = useState("");
   // Opt-in only — absent entirely (the default for every duration) means
@@ -350,7 +345,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
     const affected = currentRates.filter(r => r.outcome === o);
     if (affected.length > 0 && !confirm(`"${STATUS_LABELS[o] || o}" has ${affected.length} rate(s) set — remove the column and delete them (and their history)?`)) return;
     affected.forEach(r => deleteRateKey(r.rateKey));
-    setOutcomes(cur => cur.filter(x => x !== o));
+    setLocallyAddedOutcomes(cur => cur.filter(x => x !== o));
   };
   const addProgramGroupForDuration = (duration, ids) => {
     const group = ids.map(id => allPrograms.find(p => p.id === id));
@@ -484,7 +479,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
             <Plus className="w-3 h-3" /> Add Duration
           </button>
         )}
-        <AddColumnMenu label="Add Outcome" options={outcomeOptions} onAdd={o => setOutcomes(cur => [...cur, o])} />
+        <AddColumnMenu label="Add Outcome" options={outcomeOptions} onAdd={o => setLocallyAddedOutcomes(cur => [...cur, o])} />
       </div>
     </div>
   );
