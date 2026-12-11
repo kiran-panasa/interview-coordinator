@@ -8,7 +8,13 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 // reading everything in between. Next is the only way to go further; once
 // clicked, that page becomes reachable by number from then on.
 function CursorPagination({ page, maxReachedPage, done, total, pageSize, loading, onPageChange }) {
-  if (maxReachedPage <= 1 && done) return null; // everything fits on one page
+  // Still hidden when there's truly nothing to show (total === 0, when
+  // known) — but no longer hidden just because everything fits on one page.
+  // Prev/Next come up disabled then (same as Pagination.jsx) instead —
+  // hiding the whole footer made some Program tabs show "Showing 1–10" +
+  // Prev/1/Next while a smaller tab showed nothing at all in the same spot,
+  // which read as broken rather than "nothing more to paginate."
+  if (total === 0) return null;
 
   const start = (page - 1) * pageSize + 1;
   const end   = start + pageSize - 1; // approximate for the last page when `total` isn't known exactly

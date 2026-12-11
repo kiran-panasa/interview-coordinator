@@ -2,7 +2,13 @@ import { memo } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 function Pagination({ page, totalPages, total, pageSize, onPageChange }) {
-  if (totalPages <= 1) return null;
+  // Still hidden when there's truly nothing to show (total === 0) — but no
+  // longer hidden just because everything fits on one page. Prev/Next come
+  // up disabled then (same as CursorPagination.jsx) instead — hiding the
+  // whole footer made some filtered views show "Showing 1–10 of N" +
+  // Prev/1/Next while a smaller one showed nothing at all in the same spot,
+  // which read as broken rather than "nothing more to paginate."
+  if (total === 0) return null;
 
   const start = (page - 1) * pageSize + 1;
   const end   = Math.min(page * pageSize, total);
