@@ -917,6 +917,44 @@ export async function clearNoShowInterviewScoringOnce(): Promise<void> {
   await setDoc(markerRef, { completedAt: now, count: targets.length });
 }
 
+// One-time, self-guarding cleanup for the "Feedback Overdue before the
+// interview even happened" bug: reopenNoShow/Cancelled/DroppedOff stamp
+// feedbackDeadlineBaseDate to the reopen date, and until InterviewsPage's
+// handleSave was fixed to clear it on a date change, a reopened interview
+// that was then rescheduled (in-place, via the Edit modal) to a genuinely
+// future date kept being judged against that old, now-stale base date —
+// showing "Feedback Overdue" for a "scheduled" interview still weeks away.
+// Clears feedbackDeadlineBaseDate wherever it's earlier than the
+// interview's own scheduledDate (both plain "YYYY-MM-DD" strings, so a
+// direct compare is enough), letting isFeedbackOverdue fall back to
+// scheduledDate itself. See feedbackDeadlineBaseDate's own comment in
+// utils/feedbackDeadline.js.
+export async function clearStaleFeedbackDeadlineBaseDateOnce(): Promise<void> {
+  const markerRef = doc(db, "settings", "staleFeedbackDeadlineBaseDateCleanup");
+  const markerSnap = await getDoc(markerRef);
+  if (markerSnap.exists()) return;
+
+  const snap = await getDocs(query(collection(db, "interviews"), where("status", "==", "scheduled")));
+  const now = new Date().toISOString();
+  const targets = snap.docs.filter(d => {
+    const data = d.data() as Interview;
+    return !!data.feedbackDeadlineBaseDate && !!data.scheduledDate && data.feedbackDeadlineBaseDate < data.scheduledDate;
+  });
+
+  for (let i = 0; i < targets.length; i += 450) {
+    const batch = writeBatch(db);
+    targets.slice(i, i + 450).forEach(d => {
+      batch.update(d.ref, {
+        feedbackDeadlineBaseDate: deleteField(),
+        updatedAt: now,
+      });
+    });
+    await batch.commit();
+  }
+
+  await setDoc(markerRef, { completedAt: now, count: targets.length });
+}
+
 // One-time, self-guarding backfill so interviews whose feedback was saved
 // BEFORE materializeFeedback started baking descriptor text onto
 // feedback.domains (see attachDescriptors in templateEngine.js) get it too.

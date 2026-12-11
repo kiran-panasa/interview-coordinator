@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
+import { deleteField } from "firebase/firestore";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
@@ -21,7 +22,7 @@ import { buildFeedbackFromCSV } from "../../services/import.service";
 import { useAuth } from "../../AuthContext";
 import {
   createInterview, updateInterview, markInterviewCompleted, markInterviewCancelled, markInterviewNoShow, markInterviewDroppedOff, reopenNoShowInterview, reopenCancelledInterview, reopenDroppedOffInterview,
-  backfillAiReportPendingOnce, clearCancelledInterviewScoringOnce, clearNoShowInterviewScoringOnce, backfillFeedbackDescriptorsOnce, backfillCandidateUidOnce, backfillProgramInfoOnce, backfillVendorIdOnce, deleteInterview,
+  backfillAiReportPendingOnce, clearCancelledInterviewScoringOnce, clearNoShowInterviewScoringOnce, clearStaleFeedbackDeadlineBaseDateOnce, backfillFeedbackDescriptorsOnce, backfillCandidateUidOnce, backfillProgramInfoOnce, backfillVendorIdOnce, deleteInterview,
   archiveInterview, unarchiveInterview,
   getInterviewerAvailability, getInterviewerBusyWindows, bookSlotsForInterview, freeSlotsForInterview, freeOrphanedBookedSlotsOnce,
   getTemplate, importCompletedInterview, importScheduledInterview, markInterviewPartiallyCompleted,
@@ -174,6 +175,11 @@ export default function InterviewsPage() {
   // One-time cleanup for no-show interviews that carried stale feedback/
   // scoring from before handleMarkNoShow cleared it.
   useEffect(() => { clearNoShowInterviewScoringOnce().catch(err => console.error("No-show scoring cleanup failed:", err)); }, []);
+  // Self-guarding — see clearStaleFeedbackDeadlineBaseDateOnce in src/api/interviews.ts.
+  // One-time cleanup for interviews reopened and then rescheduled to a
+  // future date whose feedbackDeadlineBaseDate was never updated, which
+  // showed "Feedback Overdue" before the interview had even happened.
+  useEffect(() => { clearStaleFeedbackDeadlineBaseDateOnce().catch(err => console.error("Stale feedback-deadline-base-date cleanup failed:", err)); }, []);
   // Self-guarding — see backfillFeedbackDescriptorsOnce in src/api/interviews.ts.
   // One-time backfill so historical feedback (saved before descriptor text
   // was baked into feedback.domains) gets it too — needed for consumers that
@@ -651,6 +657,17 @@ export default function InterviewsPage() {
         if (dateChanged || timeChanged || interviewerChanged) {
           await freeSlotsForInterview(editTarget.interviewerId, editTarget.scheduledDate, editTarget.scheduledTime, editTarget.duration).catch(() => {});
           await bookSlotsForInterview(form.interviewerId, form.scheduledDate, form.scheduledTime, form.duration, editTarget.id).catch(() => {});
+        }
+
+        // A previous reopenNoShow/Cancelled/DroppedOff stamped
+        // feedbackDeadlineBaseDate to that reopen date — if this save ALSO
+        // moves the interview to a new date, that stale base date must not
+        // survive, or feedback for a now-future interview gets judged
+        // against a long-past date and shows "Feedback Overdue" before the
+        // interview has even happened. See feedbackDeadlineBaseDate's own
+        // comment in utils/feedbackDeadline.js.
+        if (dateChanged && editTarget.feedbackDeadlineBaseDate) {
+          data.feedbackDeadlineBaseDate = deleteField();
         }
 
         await updateInterview(editTarget.id, data);
