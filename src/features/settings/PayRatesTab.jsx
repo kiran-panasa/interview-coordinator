@@ -497,10 +497,20 @@ function BillingDetailsEditor({ fields, values, onSave }) {
   const hasAny = fields.some(f => values[f.key]);
 
   const startEditing = () => {
-    setDraft(Object.fromEntries(fields.map(f => [f.key, values[f.key] || ""])));
+    setDraft(Object.fromEntries(fields.map(f => [f.key, values[f.key] != null ? String(values[f.key]) : ""])));
     setOpen(true);
   };
-  const save = () => { onSave(draft); setOpen(false); };
+  // Every field is edited/stored as a plain string except one flagged
+  // `numeric` (currently just GST rate) — parsed back to a real number (or
+  // null, if cleared) right here so every other field stays untouched.
+  const save = () => {
+    const out = { ...draft };
+    fields.forEach(f => {
+      if (f.numeric) out[f.key] = out[f.key] === "" ? null : Number(out[f.key]);
+    });
+    onSave(out);
+    setOpen(false);
+  };
 
   if (!open) {
     return (
@@ -519,7 +529,8 @@ function BillingDetailsEditor({ fields, values, onSave }) {
             <textarea value={draft[f.key] || ""} onChange={e => setDraft(d => ({ ...d, [f.key]: e.target.value }))}
               rows={2} className="w-full text-xs border border-gray-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-brand-400" />
           ) : (
-            <input value={draft[f.key] || ""} onChange={e => setDraft(d => ({ ...d, [f.key]: e.target.value }))}
+            <input type={f.numeric ? "number" : "text"} step={f.numeric ? "0.01" : undefined} min={f.numeric ? "0" : undefined}
+              value={draft[f.key] || ""} onChange={e => setDraft(d => ({ ...d, [f.key]: e.target.value }))}
               className="w-full text-xs border border-gray-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-brand-400" />
           )}
         </div>
@@ -538,6 +549,12 @@ const VENDOR_BILLING_FIELDS = [
   { key: "billingPhone",   label: "Phone" },
   { key: "billingGstin",   label: "GSTIN" },
   { key: "billingPan",     label: "PAN" },
+  // Leave blank for a vendor whose invoice should carry no GST at all
+  // (today's default, every vendor that existed before this field did).
+  // Set, it's added on top of every line item's amount the next time an
+  // invoice is generated for this vendor — see computeInvoice's own comment
+  // on why it's frozen at generation time rather than read live.
+  { key: "billingGstRate", label: "GST Rate (%) — leave blank for no GST", numeric: true },
 ];
 const PANELIST_BILLING_FIELDS = [
   { key: "billingAddress", label: "Address", textarea: true },

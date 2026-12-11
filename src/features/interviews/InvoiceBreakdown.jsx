@@ -67,6 +67,13 @@ const MISSING_REASON_LABELS = {
 export default function InvoiceBreakdown({ lineItems, panelists, total, showPanelists = true, invoice, billedByRecord, companyProfile }) {
   const missing = lineItems.filter(l => !l.hasRate);
   const showsProgramColumn = lineItems.some(l => l.programName);
+  // Only ever set for a "vendor"-scope invoice whose Vendor had a GST rate
+  // configured at the moment it was generated (see Invoice.gstRatePercent's
+  // own comment) — an "individual" invoice, or any vendor that never set
+  // one, keeps the plain Subtotal-only table exactly as before this existed.
+  const gstRate = invoice?.gstRatePercent || 0;
+  const gstAmountFor = (subtotal) => Math.round(subtotal * gstRate) / 100;
+  const gstTotal = gstRate ? lineItems.reduce((sum, l) => sum + gstAmountFor(l.subtotal), 0) : 0;
   // Sorted so color assignment is stable regardless of row order, and
   // scoped to just this invoice's own programs so two different ones
   // shown together here never land on the same badge color (see
@@ -100,12 +107,14 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
               <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Outcome</th>
               <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Count</th>
               <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Rate</th>
-              <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Subtotal</th>
+              <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">{gstRate ? "Amount" : "Subtotal"}</th>
+              {gstRate > 0 && <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">GST ({gstRate}%)</th>}
+              {gstRate > 0 && <th className="text-right font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Total</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-50">
             {lineItems.length === 0 ? (
-              <tr><td colSpan={showsProgramColumn ? 6 : 5} className="text-center text-gray-400 py-6">No payable interviews in this period.</td></tr>
+              <tr><td colSpan={(showsProgramColumn ? 6 : 5) + (gstRate > 0 ? 2 : 0)} className="text-center text-gray-400 py-6">No payable interviews in this period.</td></tr>
             ) : lineItems.map((l, i) => (
               <tr key={i}>
                 {showsProgramColumn && (
@@ -127,6 +136,8 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
                 <td className="px-3 py-2 text-right text-gray-700">{l.count}</td>
                 <td className="px-3 py-2 text-right text-gray-600">{l.hasRate ? `₹${l.rate.toLocaleString("en-IN")}` : <span className="text-amber-600">—</span>}</td>
                 <td className="px-3 py-2 text-right font-semibold text-gray-800">₹{l.subtotal.toLocaleString("en-IN")}</td>
+                {gstRate > 0 && <td className="px-3 py-2 text-right text-gray-600">₹{gstAmountFor(l.subtotal).toLocaleString("en-IN")}</td>}
+                {gstRate > 0 && <td className="px-3 py-2 text-right font-semibold text-gray-800">₹{(l.subtotal + gstAmountFor(l.subtotal)).toLocaleString("en-IN")}</td>}
               </tr>
             ))}
           </tbody>
@@ -134,7 +145,9 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
             <tfoot>
               <tr className="border-t-2 border-gray-800">
                 <td colSpan={showsProgramColumn ? 5 : 4} className="px-3 py-2.5 text-right font-bold text-gray-900">Total</td>
-                <td className="px-3 py-2.5 text-right font-bold text-gray-900">₹{total.toLocaleString("en-IN")}</td>
+                <td className="px-3 py-2.5 text-right font-bold text-gray-900">₹{(gstRate ? total - gstTotal : total).toLocaleString("en-IN")}</td>
+                {gstRate > 0 && <td className="px-3 py-2.5 text-right font-bold text-gray-900">₹{gstTotal.toLocaleString("en-IN")}</td>}
+                {gstRate > 0 && <td className="px-3 py-2.5 text-right font-bold text-gray-900">₹{total.toLocaleString("en-IN")}</td>}
               </tr>
             </tfoot>
           )}

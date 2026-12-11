@@ -77,6 +77,16 @@ export interface Vendor {
   billingPhone?: string;
   billingGstin?: string;
   billingPan?: string;
+  // GST rate (%, e.g. 18) to add on top of every line item's pre-tax
+  // amount when this vendor's invoice is generated — admin-set here
+  // (Settings → Pay Rates), absent/0 means this vendor's invoices carry no
+  // GST at all (today's default, and the only behavior that existed before
+  // this field did). Frozen onto the invoice itself as Invoice.gstRatePercent
+  // at generation time (see computeInvoice, utils/invoiceCalc.js) so a rate
+  // change here never retroactively changes an already-generated invoice's
+  // total. Meaningless for "individual" vendors/panelists — they have no
+  // GSTIN to begin with.
+  billingGstRate?: number;
 }
 
 // NxtWave's own fixed "Billed By" company profile — one singleton, set once
@@ -251,6 +261,13 @@ export interface Invoice {
   lineItems: InvoiceLineItem[];
   panelists?: InvoicePanelistBreakdown[];
   total: number;
+  // The GST rate (%) actually applied when this invoice was generated — a
+  // frozen snapshot of that vendor's Vendor.billingGstRate at that moment,
+  // same reasoning as every other frozen number on this type. Absent (or a
+  // vendor with no rate set at generation time) means `total` above is the
+  // plain pre-tax sum of lineItems' subtotals, same as before this field
+  // existed; present means `total` already includes GST at this rate.
+  gstRatePercent?: number;
   generatedAt: string;
   generatedBy: string;
   generatedByName: string;

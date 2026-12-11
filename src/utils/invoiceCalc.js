@@ -47,7 +47,14 @@ function outcomeRank(outcome) {
 // setup step never silently docks pay on its own; the deduction only ever
 // happens because admin configured ITS OWN rate for this, same as they
 // would for Partially Completed or No Show.
-export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
+// gstRatePercent (e.g. 18) is that vendor's CURRENT Vendor.billingGstRate at
+// generation time (0/undefined for every "individual" invoice, which has no
+// GSTIN to begin with, and for any "invoiced" vendor that hasn't set one) —
+// added on top of the pre-tax sum below into `total`, which callers then
+// freeze onto the invoice as-is (see Invoice.gstRatePercent's own comment on
+// why this is computed once at generation, not read live every time the
+// invoice is viewed).
+export function computeInvoice(interviews, payRates, feedbackDeadlineSettings, gstRatePercent = 0) {
   const todayIso = new Date().toISOString().slice(0, 10);
   const lineItemsByKey = new Map();
   const byInterviewer = new Map();
@@ -131,7 +138,11 @@ export function computeInvoice(interviews, payRates, feedbackDeadlineSettings) {
       || a.duration - b.duration;
   });
   const panelists = [...byInterviewer.values()].sort((a, b) => a.interviewerName.localeCompare(b.interviewerName));
-  const total = lineItems.reduce((sum, l) => sum + l.subtotal, 0);
+  const subtotal = lineItems.reduce((sum, l) => sum + l.subtotal, 0);
+  // Rounded to the nearest paisa — same as every other ₹ amount here, never
+  // carried as a fraction of a paisa into the frozen total.
+  const gstAmount = gstRatePercent ? Math.round(subtotal * gstRatePercent) / 100 : 0;
+  const total = subtotal + gstAmount;
   const missingRateCount = lineItems.filter(l => !l.hasRate).length;
 
   return { lineItems, panelists, total, missingRateCount };

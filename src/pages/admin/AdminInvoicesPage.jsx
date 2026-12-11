@@ -126,10 +126,11 @@ export default function AdminInvoicesPage() {
       const allInterviews = await getVendorInterviewsCached(vendorId);
       const periodInterviews = allInterviews.filter(iv => iv.scheduledDate >= periodStart && iv.scheduledDate <= periodEnd);
       const rates = payRates.filter(r => r.vendorId === vendorId && !r.interviewerId);
-      const result = computeInvoice(periodInterviews, rates, feedbackDeadlineSettings);
+      const result = computeInvoice(periodInterviews, rates, feedbackDeadlineSettings, v?.billingGstRate || 0);
       await createInvoice({
         scope: "vendor", vendorId, vendorName: v?.name || "",
         periodStart, periodEnd, lineItems: result.lineItems, panelists: result.panelists, total: result.total,
+        ...(v?.billingGstRate ? { gstRatePercent: v.billingGstRate } : {}),
         generatedBy: currentUser.uid, generatedByName,
       });
       created++;

@@ -64,12 +64,20 @@ function badge(label, hex) {
   return `<span class="badge" style="background:${hex}14;box-shadow:inset 0 0 0 1px ${hex}40"><span class="dot" style="background:${hex}"></span>${esc(label)}</span>`;
 }
 
-function lineItemsTable(lineItems, total) {
+// gstRatePercent is the invoice's own frozen Invoice.gstRatePercent (0/absent
+// for an "individual" invoice, or any vendor that never set one) — adds a
+// GST + Total column per row plus a 3-way totals row (pre-tax Subtotal, GST,
+// grand Total) instead of the plain single Total column, same as
+// InvoiceBreakdown.jsx's on-screen table right above it.
+function lineItemsTable(lineItems, total, gstRatePercent = 0) {
   const showsProgramColumn = lineItems.some(l => l.programName);
   // Sorted so color assignment is stable regardless of row order, and
   // scoped to just this invoice's own programs so two different ones
   // shown together here never land on the same badge color.
   const programOrder = [...new Set(lineItems.map(l => l.programName).filter(Boolean))].sort();
+  const gstAmountFor = (subtotal) => Math.round(subtotal * gstRatePercent) / 100;
+  const subtotalSum = lineItems.reduce((sum, l) => sum + l.subtotal, 0);
+  const gstSum = gstRatePercent ? lineItems.reduce((sum, l) => sum + gstAmountFor(l.subtotal), 0) : 0;
   const rows = lineItems.map(l => `
     <tr>
       ${showsProgramColumn ? `<td>${l.programName ? badge(l.programName, programHue(l.programName, programOrder)) : "—"}</td>` : ""}
@@ -79,13 +87,21 @@ function lineItemsTable(lineItems, total) {
       <td class="num">${l.hasRate ? `₹${l.rate.toLocaleString("en-IN")}`
         : `<span class="missing">${l.missingReason ? esc(MISSING_REASON_LABEL[l.missingReason] || l.missingReason) : "no rate set"}</span>`}</td>
       <td class="num">₹${l.subtotal.toLocaleString("en-IN")}</td>
+      ${gstRatePercent > 0 ? `<td class="num">₹${gstAmountFor(l.subtotal).toLocaleString("en-IN")}</td><td class="num">₹${(l.subtotal + gstAmountFor(l.subtotal)).toLocaleString("en-IN")}</td>` : ""}
     </tr>`).join("");
   return `
     <h2>Breakdown</h2>
     <table>
-      <thead><tr>${showsProgramColumn ? "<th>Program</th>" : ""}<th>Duration</th><th>Outcome</th><th class="num">Count</th><th class="num">Rate</th><th class="num">Subtotal</th></tr></thead>
+      <thead><tr>${showsProgramColumn ? "<th>Program</th>" : ""}<th>Duration</th><th>Outcome</th><th class="num">Count</th><th class="num">Rate</th>
+        <th class="num">${gstRatePercent > 0 ? "Amount" : "Subtotal"}</th>
+        ${gstRatePercent > 0 ? `<th class="num">GST (${gstRatePercent}%)</th><th class="num">Total</th>` : ""}
+      </tr></thead>
       <tbody>${rows}
-        <tr class="total-row"><td colspan="${showsProgramColumn ? 5 : 4}">Total</td><td class="num">₹${total.toLocaleString("en-IN")}</td></tr>
+        <tr class="total-row">
+          <td colspan="${showsProgramColumn ? 5 : 4}">Total</td>
+          <td class="num">₹${subtotalSum.toLocaleString("en-IN")}</td>
+          ${gstRatePercent > 0 ? `<td class="num">₹${gstSum.toLocaleString("en-IN")}</td><td class="num">₹${total.toLocaleString("en-IN")}</td>` : ""}
+        </tr>
       </tbody>
     </table>`;
 }
@@ -128,7 +144,7 @@ export function openInvoicePrintWindow(invoice, billedByRecord) {
           Generated: ${formatDate(invoice.generatedAt.slice(0, 10))}
         </div>
       </div>
-      ${lineItemsTable(invoice.lineItems, invoice.total)}
+      ${lineItemsTable(invoice.lineItems, invoice.total, invoice.gstRatePercent || 0)}
     `;
     w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><title>Invoice — ${esc(vendorDetails.name)}</title><style>${STYLES}</style></head><body>${body}<script>window.onload=function(){setTimeout(function(){window.print();},400);}<\/script></body></html>`);
     w.document.close();
