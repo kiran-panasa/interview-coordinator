@@ -94,6 +94,11 @@ async function cancelReplacedInterview(replacingInterviewId, newInterviewId, boo
   }
 }
 
+// How close to an interview's start a candidate can still self-cancel it —
+// shared with the StudentDashboardPage.jsx UI gate (canStudentCancel) so
+// the button disables at the exact same boundary this actually enforces.
+export const SELF_CANCEL_CUTOFF_MINUTES = 30;
+
 // A plain cancel — the candidate isn't rebooking anything right now (the
 // "I'm not free for any slot this week, I'll come back next week" case —
 // see the Book an Interview FAQ), just giving up the one they already hold.
@@ -105,15 +110,18 @@ export async function cancelInterviewByCandidate(interviewId, reason) {
   const iv = await getInterview(interviewId);
   if (!iv) throw new Error("This interview could not be found.");
   if (iv.status === "cancelled") return; // already cancelled — nothing to do
-  // Mirrors the StudentDashboardPage.jsx UI gate (canStudentCancelOrReschedule)
-  // — enforced here too since that's only a hidden button, not a real
-  // boundary. Once the interview's scheduled time has passed, self-cancel
-  // stops being "I can't make it" and becomes a way to dodge a bad
-  // evaluation after the interview already happened — see the admin-side
-  // reopenCancelledInterview recovery this exists alongside.
+  // Mirrors the StudentDashboardPage.jsx UI gate (canStudentCancel) —
+  // enforced here too since that's only a disabled button, not a real
+  // boundary. Cuts off SELF_CANCEL_CUTOFF_MINUTES before the interview even
+  // starts, not just once it's already started — a cancellation minutes
+  // before start still leaves the interviewer with an empty, un-fillable
+  // slot, which is exactly what this is meant to prevent; see the admin-side
+  // reopenCancelledInterview recovery this exists alongside for a genuine
+  // last-minute case.
   const start = parseInterviewStart(iv.scheduledDate, iv.scheduledTime);
-  if (start && start <= new Date()) {
-    throw new Error("This interview has already started, so it can no longer be cancelled here — please contact the admin team.");
+  const cutoff = start ? new Date(start.getTime() - SELF_CANCEL_CUTOFF_MINUTES * 60000) : null;
+  if (cutoff && cutoff <= new Date()) {
+    throw new Error(`This interview starts within ${SELF_CANCEL_CUTOFF_MINUTES} minutes (or has already started), so it can no longer be cancelled here — please contact the admin team.`);
   }
 
   if (iv.eventId) {

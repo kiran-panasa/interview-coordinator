@@ -13,7 +13,7 @@ import { formatDate, parseInterviewStart, formatDateTime, formatTimeLabel, compa
 import { ordinalLabel } from "../../utils/strings";
 import { getPreInterviewResources } from "../../api/firestore";
 import { logError } from "../../utils/logger";
-import { cancelInterviewByCandidate } from "../../services/booking.service";
+import { cancelInterviewByCandidate, SELF_CANCEL_CUTOFF_MINUTES } from "../../services/booking.service";
 import InlineSlotPicker from "../../components/InlineSlotPicker";
 import SelfBookCutoffBanner from "../../components/SelfBookCutoffBanner";
 import AiReportModal from "../../features/interviews/AiReportModal";
@@ -152,6 +152,19 @@ function todayIso() { return new Date().toISOString().slice(0, 10); }
 function canStudentCancelOrReschedule(iv) {
   const start = parseInterviewStart(iv.scheduledDate, iv.scheduledTime);
   return !start || start > new Date();
+}
+
+// Tighter than the above — a candidate can still REQUEST A RESCHEDULE right
+// up until the interview starts, but self-CANCEL specifically cuts off
+// SELF_CANCEL_CUTOFF_MINUTES earlier than that (mirrors
+// cancelInterviewByCandidate's own real enforcement, booking.service.js —
+// this is only the button's disabled state, not the actual boundary).
+// Cancelling minutes before start still leaves the interviewer with an
+// empty, un-fillable slot, which this is meant to prevent.
+function canStudentCancel(iv) {
+  const start = parseInterviewStart(iv.scheduledDate, iv.scheduledTime);
+  if (!start) return true;
+  return new Date(start.getTime() - SELF_CANCEL_CUTOFF_MINUTES * 60000) > new Date();
 }
 
 // "3 days left to book" urgency badge for a still-open self-book/nudge
@@ -1502,7 +1515,10 @@ export default function StudentDashboardPage() {
                                     {
                                       label: "Cancel Interview",
                                       onClick: () => openCancelRescheduleModal("cancel", iv.id, iv.templateId),
-                                      disabled: bookingTemplateId != null,
+                                      disabled: bookingTemplateId != null || !canStudentCancel(iv),
+                                      title: !canStudentCancel(iv)
+                                        ? `This interview starts within ${SELF_CANCEL_CUTOFF_MINUTES} minutes, so it can no longer be cancelled here — contact the admin team.`
+                                        : undefined,
                                       danger: true,
                                     },
                                   ]} />

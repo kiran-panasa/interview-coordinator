@@ -72,6 +72,7 @@ function KebabMenu({ actions }) {
                 <div key={i} className="flex items-center w-full">
                   <button
                     disabled={a.disabled}
+                    title={a.title}
                     onClick={() => { if (!a.disabled) { setOpen(false); a.onClick(); } }}
                     className={`flex-1 min-w-0 text-left px-4 py-2 text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                       a.danger
