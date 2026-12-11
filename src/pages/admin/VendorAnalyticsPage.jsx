@@ -1028,8 +1028,23 @@ export default function VendorAnalyticsPage() {
                      after it. An auto-sized first column left Chrome's table
                      layout and this header cell's sticky box disagreeing on
                      where that second column actually started, visibly
-                     overlapping the two header labels. */}
-                  <th className={`sticky left-0 w-56 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-30 border-b-2 ${ACCENT.identity.border} ${ACCENT.identity.text}`}>
+                     overlapping the two header labels. w-56 ALONE wasn't
+                     enough to prevent that, though — table-layout:auto only
+                     treats a cell's declared width as a hint it's free to
+                     shrink below if the table's own width (w-full) is
+                     tighter than every column's combined natural width,
+                     which happens here since there are 13+ columns. Once
+                     shrunk, "left-56" on Vendor no longer matched this
+                     column's ACTUAL rendered width, letting a sliver of
+                     whatever non-sticky column currently scrolled underneath
+                     show through between the two sticky columns instead of
+                     staying fully hidden behind them. min-w-56 (same again
+                     on Vendor's own left-56/w-44 below) makes that width a
+                     hard floor instead — the table grows past w-full to fit
+                     everything else around it instead, same as it already
+                     had to for every whitespace-nowrap column further
+                     right. */}
+                  <th className={`sticky left-0 w-56 min-w-56 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-30 border-b-2 ${ACCENT.identity.border} ${ACCENT.identity.text}`}>
                     {compareBy === "vendor" ? "Vendor" : "Panelist"}
                   </th>
                   {compareBy === "vendor" ? (
@@ -1049,7 +1064,7 @@ export default function VendorAnalyticsPage() {
                     // Panelist column's own fixed w-56 exactly, so this one
                     // sticks right up against it instead of overlapping or
                     // leaving a gap.
-                    <th className={`sticky left-56 w-44 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-20 border-b-2 ${ACCENT.panelists.border} ${ACCENT.panelists.text}`}>Vendor</th>
+                    <th className={`sticky left-56 w-44 min-w-44 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-20 border-b-2 ${ACCENT.panelists.border} ${ACCENT.panelists.text}`}>Vendor</th>
                   )}
                   <SortableHeader field="scheduled" label="Scheduled" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.scheduled} />
                   <SortableHeader field="completed" label="Completed" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.completed} />
@@ -1081,7 +1096,7 @@ export default function VendorAnalyticsPage() {
                       // none of which are sticky) show through as a visible
                       // ghost behind the panelist/vendor name while scrolling.
                       className={`transition-colors ${idx % 2 === 1 ? "bg-gray-50" : "bg-white"} hover:bg-gray-100`}>
-                      <td className="sticky left-0 z-10 w-56 bg-inherit px-4 py-3 font-semibold text-gray-900">
+                      <td className="sticky left-0 z-10 w-56 min-w-56 bg-inherit px-4 py-3 font-semibold text-gray-900">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${avatarColor(r.key)}`}>
                             {initials(r.name)}
@@ -1097,7 +1112,7 @@ export default function VendorAnalyticsPage() {
                           <td className="px-4 py-3 text-right text-cyan-700">{r.unutilizedSlots}</td>
                         </>
                       ) : (
-                        <td className="sticky left-56 z-10 w-44 bg-inherit px-4 py-3 text-gray-600 truncate" title={r.vendorName}>{r.vendorName}</td>
+                        <td className="sticky left-56 z-10 w-44 min-w-44 bg-inherit px-4 py-3 text-gray-600 truncate" title={r.vendorName}>{r.vendorName}</td>
                       )}
                       <td className="px-4 py-3 text-right font-semibold text-blue-700">{r.scheduled}</td>
                       <td className="px-4 py-3 text-right font-semibold text-emerald-600">{r.completed}</td>
@@ -1117,7 +1132,7 @@ export default function VendorAnalyticsPage() {
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-gray-200 bg-gray-50/80 font-bold">
-                  <td className="sticky left-0 z-10 w-56 bg-gray-50 px-4 py-3 text-gray-900">Total</td>
+                  <td className="sticky left-0 z-10 w-56 min-w-56 bg-gray-50 px-4 py-3 text-gray-900">Total</td>
                   {compareBy === "vendor" ? (
                     <>
                       <td className="px-4 py-3 text-right text-gray-700">{totalPanelists}</td>
@@ -1126,7 +1141,7 @@ export default function VendorAnalyticsPage() {
                       <td className="px-4 py-3 text-right text-cyan-700">{totalUnutilizedSlots}</td>
                     </>
                   ) : (
-                    <td className="sticky left-56 z-10 w-44 bg-gray-50 px-4 py-3 text-right text-gray-400">—</td>
+                    <td className="sticky left-56 z-10 w-44 min-w-44 bg-gray-50 px-4 py-3 text-right text-gray-400">—</td>
                   )}
                   <td className="px-4 py-3 text-right text-blue-700">{totals.scheduled}</td>
                   <td className="px-4 py-3 text-right text-emerald-600">{totals.completed}</td>
