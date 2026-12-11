@@ -216,6 +216,7 @@ export default function AdminInvoicesPage() {
   return (
     <div className="p-4 sm:p-6 md:p-8 space-y-5">
       {toast && <Toast message={toast.message} onDone={() => setToast(null)} />}
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 space-y-5 pb-1">
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
         <h1 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
           <IndianRupee className="w-5 h-5 text-brand-500" /> Invoices
@@ -236,6 +237,8 @@ export default function AdminInvoicesPage() {
           <ChevronRight className="w-4 h-4 text-gray-500" />
         </button>
       </div>
+      </div>
+      {/* ── end sticky header ── */}
 
       <Card className="p-5">
         <p className="text-sm font-bold text-gray-800 mb-3">Generate invoices for {monthLabel(month)}</p>

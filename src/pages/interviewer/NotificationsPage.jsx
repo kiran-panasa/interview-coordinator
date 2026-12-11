@@ -144,6 +144,7 @@ export default function NotificationsPage() {
 
   return (
     <div className="p-8 max-w-2xl">
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
         className="flex items-center gap-3 mb-8">
         <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Notifications</h1>
@@ -157,6 +158,8 @@ export default function NotificationsPage() {
           </>
         )}
       </motion.div>
+      </div>
+      {/* ── end sticky header ── */}
 
       {nudges.length === 0 ? (
         <div className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft flex flex-col items-center justify-center py-16 gap-3">

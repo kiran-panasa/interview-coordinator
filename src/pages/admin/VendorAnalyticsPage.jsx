@@ -731,6 +731,10 @@ export default function VendorAnalyticsPage() {
 
   return (
     <div className="p-4 sm:p-6 md:p-8">
+      {/* Sticky title + filter card — stays reachable while scrolling the
+         period toggle/KPI cards/chart/table below. top-14 clears
+         AdminLayout's fixed mobile top bar, md:top-0 on desktop. */}
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="mb-6">
         <h1 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
           <PieChart className="w-5 h-5 text-brand-500" /> Analytics
@@ -781,6 +785,8 @@ export default function VendorAnalyticsPage() {
           </button>
         </div>
       </div>
+      </div>
+      {/* ── end sticky header ── */}
 
       {/* ── Period toggle ── */}
       <div className="flex flex-wrap items-center gap-2 mb-3">

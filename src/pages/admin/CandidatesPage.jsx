@@ -1132,6 +1132,15 @@ export default function CandidatesPage() {
 
   return (
     <div className="p-4 sm:p-6 md:p-8">
+      {/* Title + view toggle + (Candidates-tab-only) Program tabs and
+         search/filter row, all stuck to the top of the viewport once
+         scrolled past — so the filters/search stay reachable without
+         scrolling back up through however many candidate rows are above.
+         top-14 clears AdminLayout's fixed mobile top bar; md:top-0 since
+         nothing else competes for that space on desktop. bg-gray-50
+         matches AdminLayout's own page background so rows scrolling
+         underneath don't show through. */}
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
       <motion.div initial="hidden" animate="visible" variants={fadeUp} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight">Candidates</h1>
@@ -1173,9 +1182,7 @@ export default function CandidatesPage() {
         ))}
       </motion.div>
 
-      {pageView === "uploads" ? (
-        <UploadsTab />
-      ) : (
+      {pageView === "all" && (
       <>
       {/* ── Program Tabs ── */}
       {programs.length > 0 && (
@@ -1293,7 +1300,15 @@ export default function CandidatesPage() {
           <Download className="w-3.5 h-3.5" /> {downloadingHistory ? "Preparing…" : "Download History"}
         </button>
       </motion.div>
+      </>
+      )}
+      </div>
+      {/* ── end sticky header ── */}
 
+      {pageView === "uploads" ? (
+        <UploadsTab />
+      ) : (
+      <>
       {!needsFullList && (
         <motion.p initial="hidden" animate="visible" variants={fadeUp} custom={2.5} className="text-xs text-gray-400 mb-2">
           Page {candPager.page} of {activeProgram === "all" ? "all candidates" : "candidates for this Program"} — search by name, UID, or email to find anyone else.

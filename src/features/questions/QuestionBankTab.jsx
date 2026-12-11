@@ -32,10 +32,12 @@ export default function QuestionBankTab({
 }) {
   return (
     <>
-      {/* Filters */}
+      {/* Filters — sticky so they stay reachable while scrolling a long
+         question list. top-14 clears AdminLayout's fixed mobile top bar,
+         md:top-0 on desktop. */}
       <motion.div
         initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}
-        className="flex flex-wrap gap-3 mb-5"
+        className="sticky top-14 md:top-0 z-20 bg-gray-50 flex flex-wrap gap-3 mb-5 pb-1"
       >
         <input type="text" placeholder="Search questions…" value={search}
           onChange={e => setSearch(e.target.value)}

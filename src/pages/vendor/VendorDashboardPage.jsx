@@ -564,9 +564,7 @@ export default function VendorDashboardPage() {
         <button onClick={() => setMobileNavOpen(true)} className="p-1.5 -ml-1.5 text-gray-500 hover:text-gray-700">
           <Menu className="w-5 h-5" />
         </button>
-        <div className="w-6 h-6 bg-gradient-to-br from-orange-500 to-orange-600 rounded-lg flex items-center justify-center flex-shrink-0">
-          <Building2 className="w-3 h-3 text-white" strokeWidth={2.2} />
-        </div>
+        <img src="/nxtwave-logo-circle.png" alt="NxtWave" className="w-9 h-9 rounded-full object-contain flex-shrink-0" />
         <p className="text-sm font-bold text-gray-900 tracking-tight truncate">{vendor?.name || "Vendor"}</p>
       </div>
 
@@ -580,9 +578,7 @@ export default function VendorDashboardPage() {
         ${mobileNavOpen ? "translate-x-0" : "-translate-x-full"}`}>
         <div className="flex items-center justify-between gap-2 px-5 py-5">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 bg-gradient-to-br from-orange-500 to-orange-600 rounded-lg flex items-center justify-center flex-shrink-0">
-              <Building2 className="w-3.5 h-3.5 text-white" strokeWidth={2.2} />
-            </div>
+            <img src="/nxtwave-logo-circle.png" alt="NxtWave" className="w-11 h-11 rounded-full object-contain flex-shrink-0" />
             <div className="min-w-0">
               <p className="text-sm font-bold text-gray-900 tracking-tight leading-tight truncate">{vendor?.name || "Vendor"}</p>
               <p className="text-xs text-orange-600 font-semibold leading-tight">Vendor Dashboard</p>
@@ -658,7 +654,12 @@ export default function VendorDashboardPage() {
             <>
               {tab === "panelists" && (
                 <div className="space-y-5">
-                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                  {/* Sticky so the search/date filters stay reachable while
+                     scrolling a long panelist table — same treatment as
+                     Admin's Candidates page. top-14 clears this page's own
+                     fixed mobile top bar; md:top-0 since nothing else
+                     competes on desktop. */}
+                  <div className="sticky top-14 md:top-0 z-20 bg-gray-50 flex items-center justify-between gap-3 flex-wrap pb-2">
                     <div>
                       <h1 className="text-xl font-bold text-gray-900 tracking-tight">Panelists</h1>
                       <p className="text-sm text-gray-500 mt-0.5">
@@ -731,6 +732,10 @@ export default function VendorDashboardPage() {
 
               {tab === "stats" && (
                 <div className="space-y-5">
+                  {/* Sticky header (title + filters) — title/export button
+                     and the filter row stay reachable while scrolling the
+                     stat tiles/table below, same treatment as Panelists. */}
+                  <div className="sticky top-14 md:top-0 z-20 bg-gray-50 space-y-5 pb-2">
                   <div className="flex items-center justify-between gap-3 flex-wrap">
                     <h1 className="text-xl font-bold text-gray-900 tracking-tight">Interview Statistics</h1>
                     <button onClick={() => exportInterviewerStats(detailedStats, detailedTotals, `${vendor?.name || "vendor"}_interview_statistics`)}
@@ -762,6 +767,7 @@ export default function VendorDashboardPage() {
                       <SkillsSelect skills={statsDurationOptions} value={statsDurations} onChange={setStatsDurations}
                         placeholder="All Durations" searchPlaceholder="Search durations…" />
                     </div>
+                  </div>
                   </div>
 
                   <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -839,7 +845,7 @@ export default function VendorDashboardPage() {
                 );
                 return (
                 <div className="space-y-5">
-                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="sticky top-14 md:top-0 z-20 bg-gray-50 flex items-center justify-between gap-3 flex-wrap pb-2">
                     <div>
                       <h1 className="text-xl font-bold text-gray-900 tracking-tight">Slot Overview</h1>
                       <p className="text-sm text-gray-500 mt-0.5">

@@ -230,6 +230,7 @@ export default function UploadsTab() {
 
   return (
     <div className="space-y-5">
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
       <div>
         <h2 className="text-sm font-bold text-gray-900">Uploads</h2>
         <p className="text-xs text-gray-500 mt-1">
@@ -266,6 +267,8 @@ export default function UploadsTab() {
           </button>
         ))}
       </motion.div>
+      </div>
+      {/* ── end sticky header ── */}
 
       {loading ? (
         <div className="flex items-center justify-center py-20">

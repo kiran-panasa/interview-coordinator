@@ -76,6 +76,7 @@ export default function AccessRequestsPage() {
 
   return (
     <div className="p-8">
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
       <motion.div initial="hidden" animate="visible" variants={fadeUp} className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Access Requests</h1>
         <p className="text-sm text-gray-500 mt-1">
@@ -94,6 +95,8 @@ export default function AccessRequestsPage() {
           </button>
         ))}
       </div>
+      </div>
+      {/* ── end sticky header ── */}
 
       <motion.div
         initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.05 }}

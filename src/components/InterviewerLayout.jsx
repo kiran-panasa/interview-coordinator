@@ -9,7 +9,7 @@ import { useVendors } from "../hooks/queries";
 import ErrorBoundary from "./ErrorBoundary";
 import { ROLE_LABELS } from "../constants/roles";
 import {
-  LayoutDashboard, CalendarClock, CalendarDays, Clock3, Bell, UserCircle, Info, LogOut, UserCog2, Building2, Trophy, IndianRupee, Menu, X,
+  LayoutDashboard, CalendarClock, CalendarDays, Clock3, Bell, UserCircle, Info, LogOut, Building2, Trophy, IndianRupee, Menu, X,
 } from "lucide-react";
 
 const NAV = [
@@ -73,9 +73,7 @@ export default function InterviewerLayout() {
         <button onClick={() => setMobileNavOpen(true)} className="p-1.5 -ml-1.5 text-gray-500 hover:text-gray-700">
           <Menu className="w-5 h-5" />
         </button>
-        <div className="w-6 h-6 bg-gradient-to-br from-emerald-600 to-emerald-700 rounded-lg flex items-center justify-center flex-shrink-0">
-          <UserCog2 className="w-3 h-3 text-white" strokeWidth={2.2} />
-        </div>
+        <img src="/nxtwave-logo-circle.png" alt="NxtWave" className="w-9 h-9 rounded-full object-contain flex-shrink-0" />
         <p className="text-sm font-bold text-gray-900 tracking-tight">Interview Portal</p>
       </div>
 
@@ -90,9 +88,7 @@ export default function InterviewerLayout() {
         <div className="px-5 py-5 border-b border-gray-100">
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 bg-gradient-to-br from-emerald-600 to-emerald-700 rounded-xl flex items-center justify-center flex-shrink-0 shadow-soft">
-                <UserCog2 className="w-4 h-4 text-white" strokeWidth={2.2} />
-              </div>
+              <img src="/nxtwave-logo-circle.png" alt="NxtWave" className="w-12 h-12 rounded-full object-contain flex-shrink-0" />
               <div className="min-w-0">
                 <p className="text-sm font-bold text-gray-900 leading-tight tracking-tight">Interview</p>
                 <p className="text-xs text-emerald-600 font-semibold leading-tight">Portal</p>

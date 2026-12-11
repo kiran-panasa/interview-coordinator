@@ -150,6 +150,10 @@ export default function MyInterviewsPage() {
 
   return (
     <div className="p-4 sm:p-6 md:p-8">
+      {/* Sticky header: title + tabs + status/date filters stay reachable
+         while scrolling a long interview list. top-14 clears
+         InterviewerLayout's fixed mobile top bar, md:top-0 on desktop. */}
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
       <motion.div initial="hidden" animate="visible" variants={fadeUp} className="mb-6 md:mb-8">
         <h1 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight">My Interviews</h1>
         <p className="text-sm text-gray-500 mt-1">{interviews.length} total</p>
@@ -205,6 +209,8 @@ export default function MyInterviewsPage() {
           <>Showing <span className="font-semibold text-gray-700">{total}</span> interview{total === 1 ? "" : "s"}</>
         )}
       </p>
+      </div>
+      {/* ── end sticky header ── */}
 
       <motion.div
         initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1, duration: 0.3 }}

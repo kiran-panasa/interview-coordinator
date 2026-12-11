@@ -146,6 +146,7 @@ export default function InboundPage() {
 
   return (
     <div className="p-8">
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
       <motion.div
         initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
         className="flex items-center justify-between mb-6"
@@ -208,6 +209,8 @@ export default function InboundPage() {
           )}
         </div>
       </motion.div>
+      </div>
+      {/* ── end sticky header ── */}
 
       {/* Table */}
       <motion.div

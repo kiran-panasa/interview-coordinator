@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { signInAnonymously } from "firebase/auth";
 import { auth } from "../../firebase";
 import {
-  CalendarClock, Video, LogOut, Inbox, Loader2, CalendarCheck2,
+  CalendarClock, Video, LogOut, Inbox, Loader2,
   User, BookOpen, LayoutGrid, CalendarRange, ListChecks, Clock3, FileText,
   ChevronDown, ChevronRight, Sparkles, PlayCircle, FileDown, CalendarPlus,
   CheckCircle2, XCircle, HelpCircle, Bell, Award, AlertTriangle, Menu, X, History,
@@ -846,9 +846,7 @@ export default function StudentDashboardPage() {
           <button onClick={() => setMobileNavOpen(true)} className="p-1.5 -ml-1.5 text-gray-500 hover:text-gray-700">
             <Menu className="w-5 h-5" />
           </button>
-          <div className="w-6 h-6 bg-gradient-to-br from-brand-600 via-indigo-600 to-violet-600 rounded-lg flex items-center justify-center flex-shrink-0">
-            <CalendarCheck2 className="w-3 h-3 text-white" strokeWidth={2.2} />
-          </div>
+          <img src="/nxtwave-logo-circle.png" alt="NxtWave" className="w-9 h-9 rounded-full object-contain flex-shrink-0" />
           <p className="text-sm font-bold text-gray-900 tracking-tight">Interview Coordinator</p>
         </div>
 
@@ -867,9 +865,7 @@ export default function StudentDashboardPage() {
           ${mobileNavOpen ? "translate-x-0" : "-translate-x-full"}`}>
           <div className="flex items-center justify-between gap-2 px-5 py-5">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 bg-gradient-to-br from-brand-600 via-indigo-600 to-violet-600 rounded-lg flex items-center justify-center flex-shrink-0">
-                <CalendarCheck2 className="w-3.5 h-3.5 text-white" strokeWidth={2.2} />
-              </div>
+              <img src="/nxtwave-logo-circle.png" alt="NxtWave" className="w-10 h-10 rounded-full object-contain flex-shrink-0" />
               <p className="text-sm font-bold text-gray-900 tracking-tight truncate">Interview Coordinator</p>
             </div>
             <button onClick={() => setMobileNavOpen(false)} className="md:hidden p-1 text-gray-400 hover:text-gray-600 flex-shrink-0">
@@ -1403,7 +1399,14 @@ export default function StudentDashboardPage() {
                        unmistakable which section is showing versus the old
                        thin-underline style where every inactive tab looked
                        identically gray. */}
-                    <div className="flex items-center gap-1 bg-gray-100 rounded-full p-1.5 mb-3 overflow-x-auto">
+                    {/* Sticky so the status tabs stay reachable while
+                       scrolling a long interview list — top-14 clears this
+                       page's own fixed mobile top bar, md:top-0 on desktop.
+                       bg-white approximates this page's own gradient
+                       background at a scrolled position closely enough to
+                       hide rows scrolling underneath. */}
+                    <div className="sticky top-14 md:top-0 z-20 bg-white pb-3 -mt-px">
+                    <div className="flex items-center gap-1 bg-gray-100 rounded-full p-1.5 overflow-x-auto">
                       {[{ key: "all", label: "All" }, ...INTERVIEW_SECTIONS].map(tab => {
                         const count = tab.key === "all" ? visibleInterviews.length : visibleInterviews.filter(tab.match).length;
                         const isActiveTab = activeInterviewTab === tab.key;
@@ -1418,6 +1421,7 @@ export default function StudentDashboardPage() {
                           </button>
                         );
                       })}
+                    </div>
                     </div>
 
                     {(activeInterviewTab === "all"

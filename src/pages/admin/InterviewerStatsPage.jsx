@@ -406,6 +406,7 @@ export default function InterviewerStatsPage() {
 
   return (
     <div className="p-4 sm:p-6 md:p-8">
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
         className="flex items-center justify-between mb-6 flex-wrap gap-4">
         <div>
@@ -435,6 +436,8 @@ export default function InterviewerStatsPage() {
           )}
         </div>
       </motion.div>
+      </div>
+      {/* ── end sticky header ── */}
 
       {view === "leaderboard" ? (() => {
         // Same "effort, not competition" treatment as the vendor dashboard's

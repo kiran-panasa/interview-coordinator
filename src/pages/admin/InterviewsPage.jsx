@@ -2369,6 +2369,10 @@ export default function InterviewsPage() {
 
   return (
     <div className="p-4 sm:p-6 md:p-8">
+      {/* Sticky header: title/actions + Program tabs + the whole filter row
+         stay reachable while scrolling a long interview table — top-14
+         clears AdminLayout's fixed mobile top bar, md:top-0 on desktop. */}
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
       <motion.div
         initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
         className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6"
@@ -2527,6 +2531,8 @@ export default function InterviewsPage() {
           </button>
         </div>
       </div>
+      </div>
+      {/* ── end sticky header ── */}
 
       {/* Table */}
       <motion.div

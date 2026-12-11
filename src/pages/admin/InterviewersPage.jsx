@@ -326,6 +326,10 @@ export default function InterviewersPage() {
 
   return (
     <div className="p-4 sm:p-6 md:p-8">
+      {/* Sticky header: title/actions + Active/Archived toggle + the
+         filter row stay reachable while scrolling a long roster. top-14
+         clears AdminLayout's fixed mobile top bar, md:top-0 on desktop. */}
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
       <motion.div
         initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
         className="flex items-center justify-between mb-6 flex-wrap gap-4"
@@ -435,6 +439,8 @@ export default function InterviewersPage() {
           </button>
         )}
       </motion.div>
+      </div>
+      {/* ── end sticky header ── */}
 
       {!needsFullList && (
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs text-gray-400 mb-2">
