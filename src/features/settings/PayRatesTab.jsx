@@ -486,7 +486,7 @@ function SingleScopeGrid({ vendorId, interviewerId, rates, allPrograms, onUpsert
 }
 
 // A small click-to-expand form for the "Billed To" details printed on an
-// invoice's header (src/utils/invoiceDocument.js) — an "Invoiced" vendor's
+// invoice's header (src/utils/invoicePdf.js) — an "Invoiced" vendor's
 // own company details, or one "Individual" panelist's own simpler details.
 // NxtWave's own "Billed By" profile is a separate fixed settings singleton
 // (src/api/companyProfile.ts, edited under Settings → General) — only the

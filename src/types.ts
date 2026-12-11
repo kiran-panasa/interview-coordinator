@@ -45,7 +45,7 @@ export interface User {
   createdAt?: string;
   // "Billed To" details for an individual-vendor panelist's own invoice —
   // admin-editable (Settings → Pay Rates), printed on that panelist's
-  // invoice (src/utils/invoiceDocument.js). Absent for everyone else.
+  // invoice (src/utils/invoicePdf.js). Absent for everyone else.
   billingAddress?: string;
   billingPan?: string;
 }
@@ -69,7 +69,7 @@ export interface Vendor {
   billingType?: "invoiced" | "individual";
   // "Billed To" company details for an "invoiced" vendor's own invoice —
   // admin-editable (Settings → Pay Rates), printed on that vendor's invoice
-  // (src/utils/invoiceDocument.js). Meaningless for "individual" vendors,
+  // (src/utils/invoicePdf.js). Meaningless for "individual" vendors,
   // which bill via each interviewer's own User.billingAddress/billingPan
   // instead.
   billingAddress?: string;

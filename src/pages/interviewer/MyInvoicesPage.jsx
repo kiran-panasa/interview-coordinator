@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { IndianRupee, Printer, Loader2 } from "lucide-react";
+import { IndianRupee, Download, Loader2 } from "lucide-react";
 import { useAuth } from "../../AuthContext";
 import { useCompanyProfile } from "../../hooks/queries";
 import { getInvoicesForInterviewer, confirmInvoice } from "../../api/invoices";
-import { openInvoicePrintWindow } from "../../utils/invoiceDocument";
-import { formatDate } from "../../utils/dates";
+import { downloadInvoicePdf } from "../../utils/invoicePdf";
+import { formatDateOrdinal } from "../../utils/dates";
 import InvoiceBreakdown from "../../features/interviews/InvoiceBreakdown";
 
 function Card({ children, className = "" }) {
@@ -64,8 +64,8 @@ export default function MyInvoicesPage() {
                   onKeyDown={e => { if (e.key === "Enter") setExpandedId(cur => cur === inv.id ? null : inv.id); }}
                   className="p-4 flex items-center justify-between gap-3 flex-wrap cursor-pointer hover:bg-gray-50/60 transition-colors">
                   <div>
-                    <p className="text-sm font-bold text-gray-800">{formatDate(inv.periodStart)} – {formatDate(inv.periodEnd)}</p>
-                    <p className="text-xs text-gray-400 mt-0.5">Generated {formatDate(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
+                    <p className="text-sm font-bold text-gray-800">{formatDateOrdinal(inv.periodStart)} – {formatDateOrdinal(inv.periodEnd)}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">Generated {formatDateOrdinal(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
                     <span className={`inline-block mt-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
                       status === "processed" ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
                         : status === "confirmed" ? "bg-brand-50 text-brand-700 ring-brand-200"
@@ -76,21 +76,21 @@ export default function MyInvoicesPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <p className="text-base font-bold text-gray-900">₹{inv.total.toLocaleString("en-IN")}</p>
-                    <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv, userProfile); }}
+                    <button onClick={e => { e.stopPropagation(); downloadInvoicePdf(inv, userProfile); }}
                       className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
-                      <Printer className="w-3.5 h-3.5" /> Print / PDF
+                      <Download className="w-3.5 h-3.5" /> Download PDF
                     </button>
                   </div>
                 </div>
                 {isOpen && (
                   <div className="px-4 pb-4 border-t border-gray-100 pt-4 space-y-3">
-                    {/* Same Print/PDF action as the collapsed row above —
+                    {/* Same Download PDF action as the collapsed row above —
                        repeated here too so it's reachable without closing
                        this breakdown first. */}
                     <div className="flex justify-end">
-                      <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv, userProfile); }}
+                      <button onClick={e => { e.stopPropagation(); downloadInvoicePdf(inv, userProfile); }}
                         className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
-                        <Printer className="w-3.5 h-3.5" /> Print / PDF
+                        <Download className="w-3.5 h-3.5" /> Download PDF
                       </button>
                     </div>
                     <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total}

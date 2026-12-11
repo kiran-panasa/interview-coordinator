@@ -176,7 +176,7 @@ export default function GeneralTab({
   return (
     <div>
       {/* Company Billing Profile — NxtWave's own fixed "Billed By" details,
-         printed on every invoice (src/utils/invoiceDocument.js). Set once
+         printed on every invoice (src/utils/invoicePdf.js). Set once
          here, never editable per-vendor/per-invoice — see the Vendors
          section below and Settings → Pay Rates for the OTHER side ("Billed
          To"), which IS per-vendor/per-panelist editable. */}

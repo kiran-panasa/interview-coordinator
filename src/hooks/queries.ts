@@ -106,7 +106,7 @@ export function useUpcomingInterviews(fromDate: string): UseQueryResult<Intervie
 // NxtWave's own fixed "Billed By" company profile (Settings → General) —
 // shown alongside a vendor's/panelist's own "Billed To" details on both the
 // on-screen invoice breakdown (InvoiceBreakdown.jsx) and the printable/PDF
-// document (invoiceDocument.js).
+// document (invoicePdf.js).
 export function useCompanyProfile(): UseQueryResult<CompanyProfile> {
   return useQuery({ queryKey: QK.companyProfile, queryFn: getCompanyProfile, staleTime: 10 * MIN });
 }

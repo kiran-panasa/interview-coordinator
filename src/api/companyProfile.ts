@@ -4,7 +4,7 @@ import type { CompanyProfile } from "../types";
 
 // Single-document settings collection — same shape/reasoning as
 // payRateDefaults.ts's own SETTINGS_DOC. NxtWave's own fixed "Billed By"
-// details printed on every invoice (src/utils/invoiceDocument.js) — set
+// details printed on every invoice (src/utils/invoicePdf.js) — set
 // once here (Settings → General), NEVER editable per-vendor or per-invoice
 // (see the Vendor/User billing fields in types.ts for the OTHER side,
 // "Billed To", which IS per-vendor/per-panelist editable).

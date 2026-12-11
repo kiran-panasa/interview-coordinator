@@ -1,7 +1,7 @@
 // Shared "Billed By" (NxtWave's own fixed company profile) / "Billed To"
 // (this vendor's or panelist's own details) resolution — used by both the
 // on-screen breakdown (InvoiceBreakdown.jsx) and the printable/PDF document
-// (invoiceDocument.js), so the two can never show different details for the
+// (invoicePdf.js), so the two can never show different details for the
 // same invoice.
 
 // The "Billed To" side — this vendor's own company billing details (scope

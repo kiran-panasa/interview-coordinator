@@ -5,9 +5,9 @@ import { auth } from "../../firebase";
 import { useAuth } from "../../AuthContext";
 import { useCompanyProfile } from "../../hooks/queries";
 import {
-  LayoutGrid, Users, CalendarRange, LogOut, Loader2, Building2, Search, Trophy, Download, RefreshCw, Menu, X, IndianRupee, Printer,
+  LayoutGrid, Users, CalendarRange, LogOut, Loader2, Building2, Search, Trophy, Download, RefreshCw, Menu, X, IndianRupee,
 } from "lucide-react";
-import { formatDate, formatDateLong, formatTimeLabel } from "../../utils/dates";
+import { formatDate, formatDateOrdinal, formatDateLong, formatTimeLabel } from "../../utils/dates";
 import { getVendor, getVendorInterviewers, getInterviewersWithoutVendor } from "../../api/vendors";
 import { getInterviewsForVendor, getInterviewsForInterviewers } from "../../api/interviews";
 import { getSlotsForInterviewers } from "../../api/availability";
@@ -18,7 +18,7 @@ import { getPayRates } from "../../api/payRates";
 import { getFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
 import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
 import { getInvoicesForVendor, getInvoicesForInterviewers, confirmInvoice } from "../../api/invoices";
-import { openInvoicePrintWindow } from "../../utils/invoiceDocument";
+import { downloadInvoicePdf } from "../../utils/invoicePdf";
 import InvoiceBreakdown from "../../features/interviews/InvoiceBreakdown";
 import { exportInterviewerStats } from "../../utils/interviewerStatsExport";
 import { countsAsCompletedWork } from "../../utils/interviewCompletionStats";
@@ -1028,8 +1028,8 @@ export default function VendorDashboardPage() {
                               onKeyDown={e => { if (e.key === "Enter") setExpandedInvoiceId(inv.id); }}
                               className="p-4 flex items-center justify-between gap-3 flex-wrap cursor-pointer hover:bg-gray-50/60 transition-colors">
                               <div>
-                                <p className="text-sm font-bold text-gray-800">{formatDate(inv.periodStart)} – {formatDate(inv.periodEnd)}</p>
-                                <p className="text-xs text-gray-400 mt-0.5">Generated {formatDate(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
+                                <p className="text-sm font-bold text-gray-800">{formatDateOrdinal(inv.periodStart)} – {formatDateOrdinal(inv.periodEnd)}</p>
+                                <p className="text-xs text-gray-400 mt-0.5">Generated {formatDateOrdinal(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
                                 <span className={`inline-block mt-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
                                   status === "processed" ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
                                     : status === "confirmed" ? "bg-brand-50 text-brand-700 ring-brand-200"
@@ -1040,9 +1040,9 @@ export default function VendorDashboardPage() {
                               </div>
                               <div className="flex items-center gap-3">
                                 <p className="text-base font-bold text-gray-900">₹{inv.total.toLocaleString("en-IN")}</p>
-                                <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv, vendor); }}
+                                <button onClick={e => { e.stopPropagation(); downloadInvoicePdf(inv, vendor); }}
                                   className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
-                                  <Printer className="w-3.5 h-3.5" /> Print / PDF
+                                  <Download className="w-3.5 h-3.5" /> Download PDF
                                 </button>
                               </div>
                             </div>
@@ -1085,8 +1085,8 @@ export default function VendorDashboardPage() {
                               onKeyDown={e => { if (e.key === "Enter") setExpandedInvoiceId(inv.id); }}
                               className="p-4 flex items-center justify-between gap-3 flex-wrap cursor-pointer hover:bg-gray-50/60 transition-colors">
                               <div>
-                                <p className="text-sm font-bold text-gray-800">{inv.interviewerName} — {formatDate(inv.periodStart)} – {formatDate(inv.periodEnd)}</p>
-                                <p className="text-xs text-gray-400 mt-0.5">Generated {formatDate(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
+                                <p className="text-sm font-bold text-gray-800">{inv.interviewerName} — {formatDateOrdinal(inv.periodStart)} – {formatDateOrdinal(inv.periodEnd)}</p>
+                                <p className="text-xs text-gray-400 mt-0.5">Generated {formatDateOrdinal(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
                                 <span className={`inline-block mt-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
                                   status === "processed" ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
                                     : status === "confirmed" ? "bg-brand-50 text-brand-700 ring-brand-200"
@@ -1097,9 +1097,9 @@ export default function VendorDashboardPage() {
                               </div>
                               <div className="flex items-center gap-3">
                                 <p className="text-base font-bold text-gray-900">₹{inv.total.toLocaleString("en-IN")}</p>
-                                <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv, interviewers.find(i => i.id === inv.interviewerId)); }}
+                                <button onClick={e => { e.stopPropagation(); downloadInvoicePdf(inv, interviewers.find(i => i.id === inv.interviewerId)); }}
                                   className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
-                                  <Printer className="w-3.5 h-3.5" /> Print / PDF
+                                  <Download className="w-3.5 h-3.5" /> Download PDF
                                 </button>
                               </div>
                             </div>
@@ -1113,17 +1113,17 @@ export default function VendorDashboardPage() {
 
                   <Modal open={!!expandedInvoiceId} onClose={() => setExpandedInvoiceId(null)}
                     title={expandedInvoice
-                      ? `${expandedInvoice.scope === "individual" ? `${expandedInvoice.interviewerName} — ` : ""}${formatDate(expandedInvoice.periodStart)} – ${formatDate(expandedInvoice.periodEnd)}`
+                      ? `${expandedInvoice.scope === "individual" ? `${expandedInvoice.interviewerName} — ` : ""}${formatDateOrdinal(expandedInvoice.periodStart)} – ${formatDateOrdinal(expandedInvoice.periodEnd)}`
                       : ""} wide>
                     {expandedInvoice && (
                       <div className="space-y-3">
-                        {/* Same Print/PDF action as each list row above —
+                        {/* Same Download PDF action as each list row above —
                            repeated here too so it's reachable without closing
                            this modal first. */}
                         <div className="flex justify-end">
-                          <button onClick={() => openInvoicePrintWindow(expandedInvoice, expandedInvoiceBilledByRecord)}
+                          <button onClick={() => downloadInvoicePdf(expandedInvoice, expandedInvoiceBilledByRecord)}
                             className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
-                            <Printer className="w-3.5 h-3.5" /> Print / PDF
+                            <Download className="w-3.5 h-3.5" /> Download PDF
                           </button>
                         </div>
                         <InvoiceBreakdown lineItems={expandedInvoice.lineItems} panelists={expandedInvoice.panelists} total={expandedInvoice.total} showPanelists={false}

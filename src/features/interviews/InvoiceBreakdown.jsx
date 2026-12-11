@@ -5,7 +5,7 @@ import { vendorBillingDetails, companyBillingDetails } from "../../utils/invoice
 
 // Same "Billed By" (NxtWave's own fixed profile) / "Billed To" (this
 // vendor's/panelist's own details) header the printable/PDF invoice shows
-// (src/utils/invoiceDocument.js) — shown here too so a user confirming or
+// (src/utils/invoicePdf.js) — shown here too so a user confirming or
 // reviewing an invoice on-screen sees the exact same billing details
 // without having to open the PDF first. Only renders once the caller
 // passes an `invoice` (scope + vendorName/interviewerName) — older/other
@@ -27,9 +27,6 @@ function BillingColumn({ label, details }) {
 function BillingHeader({ invoice, billedByRecord, companyProfile }) {
   return (
     <div className="bg-white rounded-xl border border-gray-100 p-4 space-y-3">
-      {invoice.invoiceNumber && (
-        <p className="text-xs font-semibold text-gray-400">Invoice No # {invoice.invoiceNumber}</p>
-      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <BillingColumn label="Billed By" details={companyBillingDetails(companyProfile)} />
         <BillingColumn label="Billed To" details={vendorBillingDetails(invoice, billedByRecord)} />
@@ -67,8 +64,8 @@ const MISSING_REASON_LABELS = {
 // On-screen rendering of a computed/frozen invoice (computeInvoice's shape,
 // or a saved Invoice record — same fields) — shared by a vendor's own
 // Invoice tab and an individual interviewer's own invoice page, so the two
-// never drift apart visually. The actual printable document is built
-// separately by openInvoicePrintWindow (src/utils/invoiceDocument.js).
+// never drift apart visually. The downloadable PDF is built separately by
+// downloadInvoicePdf (src/utils/invoicePdf.js).
 export default function InvoiceBreakdown({ lineItems, panelists, total, showPanelists = true, invoice, billedByRecord, companyProfile }) {
   const missing = lineItems.filter(l => !l.hasRate);
   const showsProgramColumn = lineItems.some(l => l.programName);

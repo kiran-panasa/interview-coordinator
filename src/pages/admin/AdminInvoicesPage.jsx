@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { IndianRupee, ChevronLeft, ChevronRight, Building2, User as UserIcon, Printer, Trash2, Check } from "lucide-react";
+import { IndianRupee, ChevronLeft, ChevronRight, Building2, User as UserIcon, Download, Trash2, Check } from "lucide-react";
 import { useVendors, useUsers, useCompanyProfile } from "../../hooks/queries";
 import { useAuth } from "../../AuthContext";
 import { getPayRates, repairPayRateKeys } from "../../api/payRates";
@@ -10,8 +10,8 @@ import {
 } from "../../api/invoices";
 import { getInterviewsForVendor, getInterviewsForInterviewers } from "../../api/interviews";
 import { computeInvoice } from "../../utils/invoiceCalc";
-import { openInvoicePrintWindow } from "../../utils/invoiceDocument";
-import { formatDate } from "../../utils/dates";
+import { downloadInvoicePdf } from "../../utils/invoicePdf";
+import { formatDateOrdinal } from "../../utils/dates";
 import Toast from "../../components/Toast";
 import Modal from "../../components/Modal";
 import InvoiceBreakdown from "../../features/interviews/InvoiceBreakdown";
@@ -343,7 +343,7 @@ function InvoiceRow({ inv, label, icon: Icon, billedByRecord, companyProfile, on
             <Icon className="w-4 h-4 text-gray-400 flex-shrink-0" />
             <div className="min-w-0">
               <p className="text-sm font-bold text-gray-800 truncate">{label}</p>
-              <p className="text-xs text-gray-400 mt-0.5">Generated {formatDate(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
+              <p className="text-xs text-gray-400 mt-0.5">Generated {formatDateOrdinal(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
             </div>
             <span className={`flex-shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
               status === "processed" ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
@@ -361,9 +361,9 @@ function InvoiceRow({ inv, label, icon: Icon, billedByRecord, companyProfile, on
                 <Check className="w-3.5 h-3.5" /> Mark Processed
               </button>
             )}
-            <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv, billedByRecord); }}
+            <button onClick={e => { e.stopPropagation(); downloadInvoicePdf(inv, billedByRecord); }}
               className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
-              <Printer className="w-3.5 h-3.5" /> Print / PDF
+              <Download className="w-3.5 h-3.5" /> Download PDF
             </button>
             <button onClick={e => { e.stopPropagation(); onDelete(inv); }} title="Delete this invoice"
               className="p-1.5 text-gray-300 hover:text-red-500 transition-colors">
@@ -374,12 +374,12 @@ function InvoiceRow({ inv, label, icon: Icon, billedByRecord, companyProfile, on
       </Card>
       <Modal open={open} onClose={() => setOpen(false)} title={label} wide>
         <div className="space-y-3">
-          {/* Same Print/PDF action as the collapsed row above — repeated here
-             too so it's reachable without closing this modal first. */}
+          {/* Same Download PDF action as the collapsed row above — repeated
+             here too so it's reachable without closing this modal first. */}
           <div className="flex justify-end">
-            <button onClick={() => openInvoicePrintWindow(inv, billedByRecord)}
+            <button onClick={() => downloadInvoicePdf(inv, billedByRecord)}
               className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
-              <Printer className="w-3.5 h-3.5" /> Print / PDF
+              <Download className="w-3.5 h-3.5" /> Download PDF
             </button>
           </div>
           <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total} showPanelists={false}
