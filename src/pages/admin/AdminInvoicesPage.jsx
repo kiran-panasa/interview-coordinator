@@ -119,6 +119,14 @@ export default function AdminInvoicesPage() {
       return vendorInterviewsCache.get(vendorId);
     };
     let created = 0, skipped = 0;
+    // "INV-Nov-02" style — the "02" is this invoice's own position among
+    // every invoice (either scope) generated for this exact month so far,
+    // continuing on from however many already exist for it (`invoices`,
+    // loaded for this periodStart on mount/month-change) rather than
+    // restarting at 1 every run.
+    const monthAbbr = month.toLocaleDateString("en-US", { month: "short" });
+    let nextSeq = invoices.length + 1;
+    const nextInvoiceNumber = () => `INV-${monthAbbr}-${String(nextSeq++).padStart(2, "0")}`;
 
     for (const vendorId of selectedVendorIds) {
       if (existingKeys.has(`v:${vendorId}`)) { skipped++; continue; }
@@ -128,6 +136,7 @@ export default function AdminInvoicesPage() {
       const rates = payRates.filter(r => r.vendorId === vendorId && !r.interviewerId);
       const result = computeInvoice(periodInterviews, rates, feedbackDeadlineSettings, v?.billingGstRate || 0);
       await createInvoice({
+        invoiceNumber: nextInvoiceNumber(),
         scope: "vendor", vendorId, vendorName: v?.name || "",
         periodStart, periodEnd, lineItems: result.lineItems, panelists: result.panelists, total: result.total,
         ...(v?.billingGstRate ? { gstRatePercent: v.billingGstRate } : {}),
@@ -156,6 +165,7 @@ export default function AdminInvoicesPage() {
         const rates = payRates.filter(r => r.interviewerId === pid);
         const result = computeInvoice(periodInterviews, rates, feedbackDeadlineSettings);
         await createInvoice({
+          invoiceNumber: nextInvoiceNumber(),
           scope: "individual", interviewerId: pid, interviewerName: u?.displayName || u?.email || "—",
           periodStart, periodEnd, lineItems: result.lineItems, panelists: result.panelists, total: result.total,
           generatedBy: currentUser.uid, generatedByName,
@@ -172,6 +182,7 @@ export default function AdminInvoicesPage() {
         const rates = payRates.filter(r => r.interviewerId === pid);
         const result = computeInvoice(periodInterviews, rates, feedbackDeadlineSettings);
         await createInvoice({
+          invoiceNumber: nextInvoiceNumber(),
           scope: "individual", interviewerId: pid, interviewerName: u?.displayName || u?.email || "—",
           periodStart, periodEnd, lineItems: result.lineItems, panelists: result.panelists, total: result.total,
           generatedBy: currentUser.uid, generatedByName,
@@ -362,8 +373,18 @@ function InvoiceRow({ inv, label, icon: Icon, billedByRecord, companyProfile, on
         </div>
       </Card>
       <Modal open={open} onClose={() => setOpen(false)} title={label} wide>
-        <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total} showPanelists={false}
-          invoice={inv} billedByRecord={billedByRecord} companyProfile={companyProfile} />
+        <div className="space-y-3">
+          {/* Same Print/PDF action as the collapsed row above — repeated here
+             too so it's reachable without closing this modal first. */}
+          <div className="flex justify-end">
+            <button onClick={() => openInvoicePrintWindow(inv, billedByRecord)}
+              className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
+              <Printer className="w-3.5 h-3.5" /> Print / PDF
+            </button>
+          </div>
+          <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total} showPanelists={false}
+            invoice={inv} billedByRecord={billedByRecord} companyProfile={companyProfile} />
+        </div>
       </Modal>
     </>
   );

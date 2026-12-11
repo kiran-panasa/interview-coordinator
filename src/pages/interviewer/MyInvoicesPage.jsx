@@ -84,6 +84,15 @@ export default function MyInvoicesPage() {
                 </div>
                 {isOpen && (
                   <div className="px-4 pb-4 border-t border-gray-100 pt-4 space-y-3">
+                    {/* Same Print/PDF action as the collapsed row above —
+                       repeated here too so it's reachable without closing
+                       this breakdown first. */}
+                    <div className="flex justify-end">
+                      <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv, userProfile); }}
+                        className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
+                        <Printer className="w-3.5 h-3.5" /> Print / PDF
+                      </button>
+                    </div>
                     <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total}
                       invoice={inv} billedByRecord={userProfile} companyProfile={companyProfile} />
                     {status === "pending_confirmation" && (

@@ -1,4 +1,4 @@
-import { formatDate } from "./dates";
+import { formatDateOrdinal } from "./dates";
 import { programHue, durationHue } from "./invoiceColors";
 import { getCompanyProfile } from "../api/companyProfile";
 import { vendorBillingDetails, companyBillingDetails } from "./invoiceBilling";
@@ -12,6 +12,10 @@ const STYLES = `
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1f2937;max-width:800px;margin:40px auto;padding:0 24px;}
   h1{font-size:22px;margin:0 0 4px;}
   .sub{color:#6b7280;font-size:13px;margin:0 0 28px;}
+  .brand-header{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#0f172a;color:#fff;border-radius:12px;padding:20px 24px;margin-bottom:24px;}
+  .brand-header h1{color:#fff;margin:0;}
+  .brand-sub{color:#cbd5e1;font-size:12px;margin:3px 0 0;}
+  .brand-logo{width:38px;height:38px;border-radius:999px;object-fit:contain;background:#fff;flex-shrink:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .billing{display:flex;justify-content:space-between;gap:24px;margin-bottom:20px;}
   .billing-col{flex:1;}
   .billing-label{font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:#9ca3af;margin:0 0 4px;}
@@ -130,9 +134,15 @@ export function openInvoicePrintWindow(invoice, billedByRecord) {
   const vendorDetails = vendorBillingDetails(invoice, billedByRecord);
   getCompanyProfile().then(companyProfile => {
     const companyDetails = companyBillingDetails(companyProfile);
+    const logoUrl = `${window.location.origin}/nxtwave-logo-circle.png`;
     const body = `
-      <h1>Invoice</h1>
-      <p class="sub">NxtWave Interview Coordinator</p>
+      <div class="brand-header">
+        <div>
+          <h1>Invoice</h1>
+          ${invoice.invoiceNumber ? `<p class="brand-sub">Invoice No # ${esc(invoice.invoiceNumber)}</p>` : ""}
+        </div>
+        <img class="brand-logo" src="${logoUrl}" alt="NxtWave" />
+      </div>
       <div class="billing">
         ${billingColumn("Billed By", companyDetails)}
         ${billingColumn("Billed To", vendorDetails)}
@@ -140,13 +150,24 @@ export function openInvoicePrintWindow(invoice, billedByRecord) {
       <div class="meta">
         <div>${invoice.scope === "vendor" ? "Vendor Invoice" : "Individual Panelist Invoice"}</div>
         <div style="text-align:right;">
-          Period: ${formatDate(invoice.periodStart)} – ${formatDate(invoice.periodEnd)}<br/>
-          Generated: ${formatDate(invoice.generatedAt.slice(0, 10))}
+          Period: ${formatDateOrdinal(invoice.periodStart)} – ${formatDateOrdinal(invoice.periodEnd)}<br/>
+          Generated: ${formatDateOrdinal(invoice.generatedAt.slice(0, 10))}
         </div>
       </div>
       ${lineItemsTable(invoice.lineItems, invoice.total, invoice.gstRatePercent || 0)}
     `;
-    w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><title>Invoice — ${esc(vendorDetails.name)}</title><style>${STYLES}</style></head><body>${body}<script>window.onload=function(){setTimeout(function(){window.print();},400);}<\/script></body></html>`);
-    w.document.close();
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><title>Invoice — ${esc(vendorDetails.name)}</title><style>${STYLES}</style></head><body>${body}<script>window.onload=function(){setTimeout(function(){window.print();},400);}<\/script></body></html>`;
+    // Navigated to a Blob URL instead of document.write()-ing into the
+    // blank tab opened above — a plain window.open("", "_blank") leaves the
+    // tab's own address at "about:blank" forever (document.write doesn't
+    // change it), which is exactly what a browser's print "Headers and
+    // footers" option then prints at the bottom of every page. A real (if
+    // ugly) blob: URL replaces that. Browsers still don't let a page
+    // suppress that header/footer entirely — unchecking "Headers and
+    // footers" under the print dialog's "More settings" is the only full
+    // fix, on the viewer's own end.
+    const blobUrl = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    w.addEventListener("load", () => setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000));
+    w.location.href = blobUrl;
   });
 }

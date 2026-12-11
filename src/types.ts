@@ -251,6 +251,13 @@ export type InvoiceStatus = "pending_confirmation" | "confirmed" | "processed";
 
 export interface Invoice {
   id: string;
+  // A human-facing label ("INV-Nov-02") frozen at generation time — the "02"
+  // is this invoice's own position among every invoice (both scopes)
+  // generated for that calendar month so far, not a global lifetime
+  // counter. Absent on any invoice generated before this field existed; the
+  // printable document just omits the line entirely for those rather than
+  // backfilling a number that was never really assigned at the time.
+  invoiceNumber?: string;
   scope: "vendor" | "individual";
   vendorId?: string;
   vendorName?: string;

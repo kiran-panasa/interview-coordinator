@@ -4,6 +4,23 @@ export function formatDate(dateStr: string | null | undefined): string {
   return `${d}/${m}/${y}`;
 }
 
+// "2026-11-01" -> "1st Nov 2026" — pure calendar-date arithmetic via
+// Date.UTC/a fixed UTC month-name lookup, never the viewer's own local
+// timezone (same reasoning as computeFeedbackDeadline's own fix elsewhere —
+// a plain `new Date(dateStr)` read with local get/toLocaleDateString can
+// silently shift which calendar day this names for anyone not in UTC+0 or
+// later).
+export function formatDateOrdinal(dateStr: string | null | undefined): string {
+  if (!dateStr) return "—";
+  const [y, mo, da] = String(dateStr).split("-").map(Number);
+  const day = da;
+  const suffix = (day % 10 === 1 && day !== 11) ? "st"
+    : (day % 10 === 2 && day !== 12) ? "nd"
+    : (day % 10 === 3 && day !== 13) ? "rd" : "th";
+  const monthName = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][mo - 1];
+  return `${day}${suffix} ${monthName} ${y}`;
+}
+
 export function formatDateLong(dateStr: string | null | undefined): string {
   if (!dateStr) return "";
   return new Date(dateStr + "T12:00:00").toLocaleDateString("en-GB", {
