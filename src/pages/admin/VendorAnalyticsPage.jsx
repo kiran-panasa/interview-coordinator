@@ -997,14 +997,19 @@ export default function VendorAnalyticsPage() {
             </p>
           </div>
         ) : (
-          // Bounded height (not just overflow-x) is what lets BOTH the header
-          // row and this box's own scrollbars stay reachable — a tall,
-          // unbounded table pushes its native horizontal scrollbar below the
-          // last row, off-screen, and "position: sticky" on the header never
-          // actually engages (nothing to scroll past within an unbounded
-          // box). This also means the table now carries its own internal
-          // down-scroll, not just the page's.
-          <div className="overflow-auto max-h-[65vh]">
+          // Horizontal-only overflow — this used to also be vertically
+          // bounded (max-h-[65vh]) with a sticky top-0 header, but that gave
+          // the table its own internal down-scroll on top of the page's own,
+          // which felt like scrolling got "stuck" inside the table before it
+          // would let the page itself keep scrolling (worse the shorter the
+          // browser window is). Safe to drop now that rowsPagination already
+          // caps this at 10 rows a page — the table's natural height no
+          // longer realistically exceeds the viewport, so there's nothing
+          // left needing its own scroll region; the page's own scroll is the
+          // only one now. Only the identity/vendor columns stay sticky
+          // (left-0/left-56) — that's horizontal stickiness, unaffected by
+          // removing the vertical bound.
+          <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 {/* Colored bottom border + tinted label per column, each
@@ -1024,7 +1029,7 @@ export default function VendorAnalyticsPage() {
                      layout and this header cell's sticky box disagreeing on
                      where that second column actually started, visibly
                      overlapping the two header labels. */}
-                  <th className={`sticky left-0 top-0 w-56 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-30 border-b-2 ${ACCENT.identity.border} ${ACCENT.identity.text}`}>
+                  <th className={`sticky left-0 w-56 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-30 border-b-2 ${ACCENT.identity.border} ${ACCENT.identity.text}`}>
                     {compareBy === "vendor" ? "Vendor" : "Panelist"}
                   </th>
                   {compareBy === "vendor" ? (
@@ -1044,14 +1049,14 @@ export default function VendorAnalyticsPage() {
                     // Panelist column's own fixed w-56 exactly, so this one
                     // sticks right up against it instead of overlapping or
                     // leaving a gap.
-                    <th className={`sticky top-0 left-56 w-44 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-20 border-b-2 ${ACCENT.panelists.border} ${ACCENT.panelists.text}`}>Vendor</th>
+                    <th className={`sticky left-56 w-44 bg-white text-left text-xs font-bold uppercase tracking-wide px-4 py-3 z-20 border-b-2 ${ACCENT.panelists.border} ${ACCENT.panelists.text}`}>Vendor</th>
                   )}
                   <SortableHeader field="scheduled" label="Scheduled" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.scheduled} />
                   <SortableHeader field="completed" label="Completed" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.completed} />
                   <SortableHeader field="completionRate" label="Completion" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} align="right" accent={ACCENT.completed} />
-                  <th className={`sticky top-0 z-20 bg-white text-right text-xs font-bold uppercase tracking-wide px-4 py-3 whitespace-nowrap border-b-2 ${ACCENT.partial.border} ${ACCENT.partial.text}`}>Partial</th>
-                  <th className={`sticky top-0 z-20 bg-white text-right text-xs font-bold uppercase tracking-wide px-4 py-3 whitespace-nowrap border-b-2 ${ACCENT.rescheduled.border} ${ACCENT.rescheduled.text}`}>Rescheduled</th>
-                  <th className={`sticky top-0 z-20 bg-white text-right text-xs font-bold uppercase tracking-wide px-4 py-3 whitespace-nowrap border-b-2 ${ACCENT.cancelled.border} ${ACCENT.cancelled.text}`}
+                  <th className={`z-20 bg-white text-right text-xs font-bold uppercase tracking-wide px-4 py-3 whitespace-nowrap border-b-2 ${ACCENT.partial.border} ${ACCENT.partial.text}`}>Partial</th>
+                  <th className={`z-20 bg-white text-right text-xs font-bold uppercase tracking-wide px-4 py-3 whitespace-nowrap border-b-2 ${ACCENT.rescheduled.border} ${ACCENT.rescheduled.text}`}>Rescheduled</th>
+                  <th className={`z-20 bg-white text-right text-xs font-bold uppercase tracking-wide px-4 py-3 whitespace-nowrap border-b-2 ${ACCENT.cancelled.border} ${ACCENT.cancelled.text}`}
                     title="Admin / Student / Interviewer — the Interviewer count also includes declined invites.">Cancelled (A/S/I)</th>
                   <SortableHeader field="cancellationRate" label="Cancel Rate" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} align="right" accent={ACCENT.cancelled} />
                   <SortableHeader field="noShow" label="No-Show" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} accent={ACCENT.noShow} />
@@ -1152,7 +1157,7 @@ export default function VendorAnalyticsPage() {
 function SortableHeader({ field, label, sortBy, sortDir, onSort, align = "right", title, accent = ACCENT.scheduled, wrap = false }) {
   const active = sortBy === field;
   return (
-    <th className={`sticky top-0 z-20 bg-white px-4 py-3 ${align === "right" ? "text-right" : "text-left"} border-b-2 ${accent.border} ${wrap ? "max-w-[110px]" : ""}`} title={title}>
+    <th className={`z-20 bg-white px-4 py-3 ${align === "right" ? "text-right" : "text-left"} border-b-2 ${accent.border} ${wrap ? "max-w-[110px]" : ""}`} title={title}>
       <button onClick={() => onSort(field)}
         className={`flex items-center gap-1 text-xs font-bold uppercase tracking-wide transition-colors ${
           wrap ? "whitespace-normal leading-tight text-left" : "whitespace-nowrap"} ${
