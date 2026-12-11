@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { HelpCircle, Archive, X } from "lucide-react";
 import KebabMenu from "../../components/KebabMenu";
 import Pagination from "../../components/Pagination";
-import Button from "../../components/Button";
+import CursorPagination from "../../components/CursorPagination";
 import { SkeletonRows } from "../../components/Skeleton";
 
 const DIFFICULTIES = ["easy", "medium", "hard"];
@@ -13,6 +13,7 @@ const DIFF_BADGE = {
 };
 
 export default function QuestionBankTab({
+  headerArea,
   loading, emptyMessage, pageError,
   templates, skills, allDomainTypes, allTopics, qToTemplatesMap,
   domainFilterOptions, skillFilterOptions,
@@ -26,19 +27,23 @@ export default function QuestionBankTab({
   hasActiveFilters, onClearFilters,
   selected, toggleSelect, toggleSelectAll, filtered,
   paged, page, setPage, totalPages, total, pageSize,
-  scopedMode, pageDone, pageLoadingMore, onLoadMore,
+  scopedMode, cursorPage, cursorMaxReachedPage, cursorDone, cursorTotal, cursorPageSize, cursorLoading, onCursorPageChange,
   openCreate, openEdit, handleArchive, handleUnarchive, handleDelete,
   setShowBulkEdit, setShowBulkModal,
 }) {
   return (
     <>
-      {/* Filters — sticky so they stay reachable while scrolling a long
-         question list. top-14 clears AdminLayout's fixed mobile top bar,
-         md:top-0 on desktop. */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}
-        className="sticky top-14 md:top-0 z-20 bg-gray-50 flex flex-wrap gap-3 mb-5 pb-1"
-      >
+      {/* Title + tabs + filters, merged into ONE sticky container so they
+         stay together while scrolling a long question list, rather than
+         the title/tabs scrolling away while only the filter row sticks.
+         top-14 clears AdminLayout's fixed mobile top bar, md:top-0 on
+         desktop. */}
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
+        {headerArea}
+        <motion.div
+          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}
+          className="flex flex-wrap gap-3 mb-5 pb-1"
+        >
         <input type="text" placeholder="Search questions…" value={search}
           onChange={e => setSearch(e.target.value)}
           className="w-56 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
@@ -79,7 +84,8 @@ export default function QuestionBankTab({
             <X className="w-3.5 h-3.5" /> Clear
           </button>
         )}
-      </motion.div>
+        </motion.div>
+      </div>
 
       {scopedMode && (
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs text-gray-400 mb-2">
@@ -223,13 +229,11 @@ export default function QuestionBankTab({
             </table>
             </div>
             {scopedMode ? (
-              !pageDone && (
-                <div className="flex justify-center py-4 border-t border-gray-50">
-                  <Button variant="secondary" onClick={onLoadMore} disabled={pageLoadingMore}>
-                    {pageLoadingMore ? "Loading…" : "Load 20 more"}
-                  </Button>
-                </div>
-              )
+              <CursorPagination
+                page={cursorPage} maxReachedPage={cursorMaxReachedPage} done={cursorDone}
+                total={cursorTotal} pageSize={cursorPageSize} loading={cursorLoading}
+                onPageChange={onCursorPageChange}
+              />
             ) : (
               <Pagination page={page} totalPages={totalPages} total={total} pageSize={pageSize} onPageChange={setPage} />
             )}

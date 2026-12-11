@@ -19,6 +19,7 @@ import Modal from "../../components/Modal";
 import Toast from "../../components/Toast";
 import Button from "../../components/Button";
 import { usePagination } from "../../hooks/usePagination";
+import { useCursorPagination } from "../../hooks/useCursorPagination";
 import QuestionBankTab from "../../features/questions/QuestionBankTab";
 import AdhocReviewTab from "../../features/questions/AdhocReviewTab";
 
@@ -136,62 +137,29 @@ export default function QuestionsPage() {
   // getQuestionsPage / the pageItems state below.
   const needsFullList = !!(search || filterDomain || filterDifficulty || filterSkill || filterTopic || filterTemplate || showBulkModal || showBulkEdit);
 
-  // Server-scoped "fresh 20" page for the default view.
-  const [pageItems,       setPageItems]       = useState([]);
-  const [pageCursor,      setPageCursor]      = useState(null);
-  const [pageDone,        setPageDone]        = useState(false);
-  const [pageLoading,     setPageLoading]     = useState(true);
-  const [pageLoadingMore, setPageLoadingMore] = useState(false);
-  const [pageError,       setPageError]       = useState(null);
-
-  const fetchFirstPage = useCallback(async () => {
-    setPageLoading(true);
-    setPageItems([]); setPageCursor(null); setPageDone(false); setPageError(null);
+  // Server-scoped "fresh 20 per page" for the default view, with real
+  // page-number navigation (see useCursorPagination) instead of an
+  // ever-growing "Load more" list — honors the same index-building
+  // fallback the old effect did (full fetch filtered by status, page 1
+  // only) when the (status + createdAt) composite index isn't ready yet.
+  const fetchQuestionsPage = useCallback(async (cursor) => {
+    if (needsFullList) return { items: [], cursor: null, done: true };
     const status = showArchived ? "archived" : "active";
     try {
-      const res = await getQuestionsPage(status, null, 20);
-      setPageItems(res.items); setPageCursor(res.cursor); setPageDone(res.done);
+      return await getQuestionsPage(status, cursor, 20);
     } catch (err) {
-      // The composite index (status + createdAt) may still be building —
-      // fall back to a full fetch filtered server-side by status so the
-      // tab still shows correct data immediately; the fast scoped query
-      // takes back over automatically once the index is ready.
       const isIndexError = /index/i.test(err?.message || "");
-      if (isIndexError) {
-        try {
-          const all = await getQuestions({ status });
-          setPageItems(all.slice(0, 20));
-          setPageDone(true); // fallback mode has no cursor — "Load more" stays hidden
-        } catch (fallbackErr) {
-          console.error("Questions fallback fetch failed:", fallbackErr);
-          setPageError(fallbackErr.message || String(fallbackErr));
-        }
-      } else {
-        console.error("getQuestionsPage failed:", err);
-        setPageError(err.message || String(err));
+      if (isIndexError && !cursor) {
+        const all = await getQuestions({ status });
+        return { items: all.slice(0, 20), cursor: null, done: true };
       }
+      throw err;
     }
-    setPageLoading(false);
-  }, [showArchived]);
-
-  useEffect(() => {
-    if (!needsFullList) fetchFirstPage();
-  }, [needsFullList, fetchFirstPage]);
-
-  const loadMorePage = async () => {
-    if (pageDone || pageLoadingMore) return;
-    setPageLoadingMore(true);
-    try {
-      const status = showArchived ? "archived" : "active";
-      const res = await getQuestionsPage(status, pageCursor, 20);
-      setPageItems(prev => [...prev, ...res.items]);
-      setPageCursor(res.cursor); setPageDone(res.done);
-    } catch (err) {
-      console.error("getQuestionsPage (load more) failed:", err);
-      setPageError(err.message || String(err));
-    }
-    setPageLoadingMore(false);
-  };
+  }, [needsFullList, showArchived]);
+  const questionsPager = useCursorPagination(fetchQuestionsPage, `${needsFullList}|${showArchived}`, 20);
+  const pageItems   = questionsPager.items;
+  const pageLoading = questionsPager.loading;
+  const pageError   = questionsPager.error;
 
   // On-demand full fetch (scoped by the active/archived tab server-side) —
   // used whenever search/a filter/bulk modal needs to see everything, not
@@ -221,7 +189,7 @@ export default function QuestionsPage() {
   // aggregation-based) active/archived counts.
   const refreshAfterMutation = () => {
     queryClient.invalidateQueries({ queryKey: QK.questionCounts });
-    if (needsFullList) fetchFullList(); else fetchFirstPage();
+    if (needsFullList) fetchFullList(); else questionsPager.reload();
   };
 
   // Currently-visible tab's question objects — the full, server-status-
@@ -708,8 +676,13 @@ export default function QuestionsPage() {
 
   const pendingAdhoc  = adhocQs.filter(q => q.status === "pending");
 
-  return (
-    <div className="p-4 sm:p-6 md:p-8">
+  // Title + Bulk Upload/Add Question buttons + the Question Bank/Review Queue
+  // tab switcher — shared between both tabs below so each can wrap it
+  // together with its own filter row in ONE sticky container, instead of
+  // two separately-sticky elements that would need fragile pixel-offset
+  // math to stack correctly.
+  const headerArea = (
+    <>
       {/* Header */}
       <motion.div
         initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
@@ -776,10 +749,15 @@ export default function QuestionsPage() {
           </button>
         ))}
       </div>
+    </>
+  );
 
+  return (
+    <div className="p-4 sm:p-6 md:p-8">
       {/* ── Question Bank tab ── */}
       {activeTab === "bank" && (
         <QuestionBankTab
+          headerArea={headerArea}
           loading={loading} emptyMessage={emptyMessage} pageError={!needsFullList ? pageError : null}
           templates={templates} skills={skills}
           allDomainTypes={allDomainTypes} allTopics={allTopics} qToTemplatesMap={qToTemplatesMap}
@@ -794,7 +772,10 @@ export default function QuestionsPage() {
           hasActiveFilters={hasActiveFilters} onClearFilters={handleClearFilters}
           selected={selected} toggleSelect={toggleSelect} toggleSelectAll={toggleSelectAll} filtered={filtered}
           paged={rows} page={page} setPage={setPage} totalPages={totalPages} total={total} pageSize={pageSize}
-          scopedMode={!needsFullList} pageDone={pageDone} pageLoadingMore={pageLoadingMore} onLoadMore={loadMorePage}
+          scopedMode={!needsFullList}
+          cursorPage={questionsPager.page} cursorMaxReachedPage={questionsPager.maxReachedPage}
+          cursorDone={questionsPager.done} cursorTotal={showArchived ? archivedCount : activeCount}
+          cursorPageSize={20} cursorLoading={questionsPager.loading} onCursorPageChange={questionsPager.goToPage}
           openCreate={openCreate} openEdit={openEdit}
           handleArchive={handleArchive} handleUnarchive={handleUnarchive} handleDelete={handleDelete}
           setShowBulkEdit={setShowBulkEdit} setShowBulkModal={setShowBulkModal}
@@ -804,6 +785,7 @@ export default function QuestionsPage() {
       {/* ── Review Queue tab ── */}
       {activeTab === "review" && (
         <AdhocReviewTab
+          headerArea={headerArea}
           adhocQs={adhocQsForReview} pendingAdhoc={pendingAdhoc} historyLoading={adhocHistory === null && adhocHistoryLoading}
           interviewerNameById={interviewerNameById} templateNameById={templateNameById}
           openApprove={openApprove} handleReject={handleReject}

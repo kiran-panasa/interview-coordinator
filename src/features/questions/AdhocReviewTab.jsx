@@ -2,9 +2,15 @@ import { motion } from "framer-motion";
 import { Inbox, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { formatDateTime } from "../../utils/dates";
 
-export default function AdhocReviewTab({ adhocQs, pendingAdhoc, historyLoading, interviewerNameById = {}, templateNameById, openApprove, handleReject }) {
+export default function AdhocReviewTab({ headerArea, adhocQs, pendingAdhoc, historyLoading, interviewerNameById = {}, templateNameById, openApprove, handleReject }) {
   return (
-    <div className="space-y-4">
+    <>
+      {/* Title + tabs — sticky so they stay visible while scrolling the
+         review queue, matching the Question Bank tab's merged header. */}
+      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
+        {headerArea}
+      </div>
+      <div className="space-y-4">
       {historyLoading ? (
         <div className="flex flex-col items-center justify-center py-20 gap-2 bg-white rounded-[1.75rem] border border-gray-100 shadow-soft">
           <Loader2 className="w-6 h-6 text-gray-300 animate-spin" />
@@ -104,6 +110,7 @@ export default function AdhocReviewTab({ adhocQs, pendingAdhoc, historyLoading, 
           })}
         </>
       )}
-    </div>
+      </div>
+    </>
   );
 }
