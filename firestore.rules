@@ -143,7 +143,14 @@ service cloud.firestore {
     match /invoices/{invoiceId} {
       allow read: if isAdminUnrestricted("invoices")
         || (myVendorContactFor() != null && resource.data.scope == "vendor" && resource.data.vendorId == myVendorContactFor())
-        || (request.auth != null && resource.data.scope == "individual" && resource.data.interviewerId == request.auth.uid);
+        || (request.auth != null && resource.data.scope == "individual" && resource.data.interviewerId == request.auth.uid)
+        // A vendor contact may also read (never confirm/edit) their own
+        // panelists' individual invoices, same live vendorId lookup as the
+        // availability rule above — the Vendor Dashboard's Invoice tab shows
+        // these read-only for an "individual"-billingType vendor.
+        || (myVendorContactFor() != null && resource.data.scope == "individual"
+            && exists(/databases/$(database)/documents/users/$(resource.data.interviewerId))
+            && get(/databases/$(database)/documents/users/$(resource.data.interviewerId)).data.vendorId == myVendorContactFor());
       allow create: if isAdminUnrestricted("invoices")
         || (request.auth != null && request.resource.data.scope == "individual" && request.resource.data.interviewerId == request.auth.uid);
       allow update: if isAdminUnrestricted("invoices")

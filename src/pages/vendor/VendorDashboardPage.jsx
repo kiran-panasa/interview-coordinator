@@ -17,7 +17,7 @@ import { getTemplates } from "../../api/templates";
 import { getPayRates } from "../../api/payRates";
 import { getFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
 import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
-import { getInvoicesForVendor, confirmInvoice } from "../../api/invoices";
+import { getInvoicesForVendor, getInvoicesForInterviewers, confirmInvoice } from "../../api/invoices";
 import { openInvoicePrintWindow } from "../../utils/invoiceDocument";
 import InvoiceBreakdown from "../../features/interviews/InvoiceBreakdown";
 import { exportInterviewerStats } from "../../utils/interviewerStatsExport";
@@ -36,9 +36,10 @@ const NAV = [
   { id: "stats",       label: "Interview Stats", icon: LayoutGrid },
   { id: "leaderboard", label: "Leaderboard",     icon: Trophy },
 ];
-// Only added to the nav for a vendor whose billingType is "invoiced" (a
-// real company billed one lump sum a month) — an "individual"-billing
-// vendor's panelists invoice themselves instead, from their own portal.
+// Always shown (not just for "invoiced" vendors) — the Rate Card and, for
+// an "individual"-billing vendor, a read-only view of its panelists' own
+// invoices (each panelist invoices THEMSELVES, from their own portal) are
+// both useful regardless of billingType.
 const INVOICE_NAV_ITEM = { id: "invoice", label: "Invoice", icon: IndianRupee };
 
 function Card({ children, className = "" }) {
@@ -264,8 +265,22 @@ export default function VendorDashboardPage() {
   // happens centrally from Admin → Invoices now, never from this page, so
   // there's nothing to preview/save here, just what's already been issued.
   const [pastInvoices,   setPastInvoices]   = useState([]);
+  // This vendor's panelists' own individual invoices (only relevant for an
+  // "individual"-billingType vendor — each panelist invoices THEMSELVES,
+  // see MyInvoicesPage.jsx, but the vendor contact can still see them all
+  // here read-only; firestore.rules' matching invoices read clause allows
+  // this via a live vendorId lookup on each invoice's own interviewerId).
+  const [panelistInvoices, setPanelistInvoices] = useState([]);
   const [expandedInvoiceId, setExpandedInvoiceId] = useState(null);
-  const expandedInvoice = pastInvoices.find(inv => inv.id === expandedInvoiceId) || null;
+  const expandedInvoice = pastInvoices.find(inv => inv.id === expandedInvoiceId)
+    || panelistInvoices.find(inv => inv.id === expandedInvoiceId) || null;
+  // billedByRecord for an individual-scope invoice is THAT panelist's own
+  // record (billingAddress/billingPan live there) — never the vendor's,
+  // unlike a vendor-scope invoice (see vendorBillingDetails's own comment
+  // in utils/invoiceBilling.js on why scope picks which record to read).
+  const expandedInvoiceBilledByRecord = expandedInvoice?.scope === "individual"
+    ? interviewers.find(i => i.id === expandedInvoice.interviewerId) || null
+    : vendor;
 
   // Normal path (a vendor contact's own account, real vendor role or an
   // admin/interviewer also designated one) always uses their OWN
@@ -317,6 +332,13 @@ export default function VendorDashboardPage() {
     // only fetched for a genuinely "invoiced"-billingType vendor.
     if (!isNoVendor && v?.billingType === "invoiced") {
       getInvoicesForVendor(vendorId).then(setPastInvoices).catch(() => {});
+    }
+    // An "individual"-billingType vendor's panelists invoice themselves
+    // instead of the vendor getting one lump invoice — fetched here too so
+    // the vendor contact isn't left with only the Rate Card and no visible
+    // invoice history at all, which is what "individual" always showed before.
+    if (!isNoVendor && v?.billingType !== "invoiced") {
+      getInvoicesForInterviewers(ivrs.map(i => i.id)).then(setPanelistInvoices).catch(() => {});
     }
     setPayRates(rates);
     setFeedbackDeadlineSettings(fbDeadline);
@@ -1032,13 +1054,78 @@ export default function VendorDashboardPage() {
                   </div>
                   )}
 
+                  {/* The other half: an "individual"-billingType vendor's
+                     panelists each invoice THEMSELVES (see MyInvoicesPage.jsx)
+                     rather than the vendor getting one lump invoice above —
+                     previously this page showed nothing at all for these
+                     vendors beyond the Rate Card, leaving the vendor contact
+                     with no visibility into invoices that had actually been
+                     generated for their own panelists. Read-only here same as
+                     the vendor-scope list — only the panelist themselves can
+                     confirm their own invoice (see the Modal below). */}
+                  {!isNoVendor && !isInvoicedVendor && (
+                  <div>
+                    <p className="text-sm font-bold text-gray-800 mb-3">Panelist invoices</p>
+                    <p className="text-xs text-gray-400 mb-3">
+                      Each panelist's own individual invoice, generated centrally from Admin → Invoices.
+                      Click one to see its full breakdown.
+                    </p>
+                    {panelistInvoices.length === 0 ? (
+                      <Card className="p-8 text-center">
+                        <p className="text-sm text-gray-400">No invoices generated yet.</p>
+                      </Card>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {panelistInvoices.map(inv => {
+                          const status = inv.status || "pending_confirmation";
+                          return (
+                          <Card key={inv.id} className="overflow-hidden">
+                            <div role="button" tabIndex={0}
+                              onClick={() => setExpandedInvoiceId(inv.id)}
+                              onKeyDown={e => { if (e.key === "Enter") setExpandedInvoiceId(inv.id); }}
+                              className="p-4 flex items-center justify-between gap-3 flex-wrap cursor-pointer hover:bg-gray-50/60 transition-colors">
+                              <div>
+                                <p className="text-sm font-bold text-gray-800">{inv.interviewerName} — {formatDate(inv.periodStart)} – {formatDate(inv.periodEnd)}</p>
+                                <p className="text-xs text-gray-400 mt-0.5">Generated {formatDate(inv.generatedAt.slice(0, 10))} by {inv.generatedByName}</p>
+                                <span className={`inline-block mt-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full ring-1 ring-inset ${
+                                  status === "processed" ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                                    : status === "confirmed" ? "bg-brand-50 text-brand-700 ring-brand-200"
+                                    : "bg-amber-50 text-amber-700 ring-amber-200"
+                                }`}>
+                                  {status === "processed" ? "Processed" : status === "confirmed" ? "Confirmed" : "Pending panelist's confirmation"}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-3">
+                                <p className="text-base font-bold text-gray-900">₹{inv.total.toLocaleString("en-IN")}</p>
+                                <button onClick={e => { e.stopPropagation(); openInvoicePrintWindow(inv, interviewers.find(i => i.id === inv.interviewerId)); }}
+                                  className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 hover:bg-gray-50 transition-colors">
+                                  <Printer className="w-3.5 h-3.5" /> Print / PDF
+                                </button>
+                              </div>
+                            </div>
+                          </Card>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  )}
+
                   <Modal open={!!expandedInvoiceId} onClose={() => setExpandedInvoiceId(null)}
-                    title={expandedInvoice ? `${formatDate(expandedInvoice.periodStart)} – ${formatDate(expandedInvoice.periodEnd)}` : ""} wide>
+                    title={expandedInvoice
+                      ? `${expandedInvoice.scope === "individual" ? `${expandedInvoice.interviewerName} — ` : ""}${formatDate(expandedInvoice.periodStart)} – ${formatDate(expandedInvoice.periodEnd)}`
+                      : ""} wide>
                     {expandedInvoice && (
                       <div className="space-y-3">
                         <InvoiceBreakdown lineItems={expandedInvoice.lineItems} panelists={expandedInvoice.panelists} total={expandedInvoice.total} showPanelists={false}
-                          invoice={expandedInvoice} billedByRecord={vendor} companyProfile={companyProfile} />
-                        {!isAdminBrowsing && (expandedInvoice.status || "pending_confirmation") === "pending_confirmation" && (
+                          invoice={expandedInvoice} billedByRecord={expandedInvoiceBilledByRecord} companyProfile={companyProfile} />
+                        {/* A panelist's own individual invoice can only be
+                           confirmed by that panelist themselves (see
+                           MyInvoicesPage.jsx and firestore.rules' matching
+                           update clause) — the vendor contact viewing it here
+                           is read-only, same as admin-browsing is for a
+                           vendor-scope invoice right below. */}
+                        {!isAdminBrowsing && expandedInvoice.scope === "vendor" && (expandedInvoice.status || "pending_confirmation") === "pending_confirmation" && (
                           <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
                             <p className="text-xs text-amber-800">
                               I confirm the interview counts and payment amount above are accurate.

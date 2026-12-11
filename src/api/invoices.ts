@@ -36,6 +36,23 @@ export async function getInvoicesForInterviewer(interviewerId: string): Promise<
     .sort((a, b) => b.periodStart.localeCompare(a.periodStart));
 }
 
+// Bulk version of getInvoicesForInterviewer above — the Vendor Dashboard's
+// own data source for an "individual"-billingType vendor's Invoice tab
+// (each panelist invoices themselves, but the vendor contact can still see
+// all of them read-only here; see firestore.rules' matching invoices read
+// clause). Same 30-per-`in`-clause chunking as getInterviewsForInterviewers.
+export async function getInvoicesForInterviewers(interviewerIds: string[]): Promise<Invoice[]> {
+  const ids = [...new Set(interviewerIds)].filter(Boolean);
+  if (ids.length === 0) return [];
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 30) chunks.push(ids.slice(i, i + 30));
+  const results = await Promise.all(chunks.map(chunk =>
+    getDocs(query(collection(db, "invoices"), where("scope", "==", "individual"), where("interviewerId", "in", chunk)))
+  ));
+  return results.flatMap(snap => snap.docs.map(d => ({ id: d.id, ...d.data() } as Invoice)))
+    .sort((a, b) => b.periodStart.localeCompare(a.periodStart));
+}
+
 // Admin's own centralized Invoices page (AdminInvoicesPage.jsx) — every
 // invoice (both scopes, every vendor/panelist) generated for one exact
 // calendar month, so it can list everything in one place instead of
