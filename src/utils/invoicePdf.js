@@ -72,8 +72,13 @@ function drawBillingColumn(doc, x, colWidth, label, details) {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
   doc.setTextColor(17, 24, 39);
-  doc.text(details.name || "—", x, y);
-  y += 15;
+  // Unlike the address/email/etc. lines below, this used to be a single
+  // unwrapped doc.text() call — fine for a short name, but a long company
+  // name (e.g. "Nxtwave Disruptive Technologies Private Limited") ran
+  // straight past colWidth and visibly overlapped the other billing column.
+  const nameLines = doc.splitTextToSize(details.name || "—", colWidth);
+  doc.text(nameLines, x, y);
+  y += 15 * nameLines.length;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.setTextColor(75, 85, 99);
