@@ -62,8 +62,8 @@ async function loadLogoDataUrl() {
   }
 }
 
-function drawBillingColumn(doc, x, colWidth, label, details) {
-  let y = 96;
+function drawBillingColumn(doc, x, colWidth, label, details, startY) {
+  let y = startY;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(156, 163, 175);
@@ -112,21 +112,37 @@ export async function downloadInvoicePdf(invoice, billedByRecord) {
   const pageWidth = doc.internal.pageSize.getWidth();
   const marginX = 40;
 
-  // Branded header banner
+  // Branded header banner — "Invoice", plus who it's for (whichever vendor
+  // or individual panelist this invoice's own "Billed To" name resolves to,
+  // same vendorDetails.name as the billing column below — never a
+  // per-vendor hardcoded string, so a brand-new vendor gets this for free).
+  const vendorLabel = vendorDetails.name || "";
+  const bannerHeight = vendorLabel ? 80 : 64;
   doc.setFillColor(15, 23, 42); // #0f172a
-  doc.rect(0, 0, pageWidth, 64, "F");
+  doc.rect(0, 0, pageWidth, bannerHeight, "F");
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(20);
   doc.text("Invoice", marginX, 40);
+  if (vendorLabel) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(11);
+    doc.setTextColor(203, 213, 225); // slate-300 — muted against the dark banner
+    const maxW = pageWidth - marginX * 2 - 56; // leaves room for the logo
+    const label = doc.getTextWidth(vendorLabel) > maxW
+      ? `${doc.splitTextToSize(vendorLabel, maxW)[0]}…`
+      : vendorLabel;
+    doc.text(`— ${label}`, marginX, 60);
+  }
   if (logoDataUrl) {
-    try { doc.addImage(logoDataUrl, "PNG", pageWidth - marginX - 32, 16, 32, 32); } catch { /* bad/unreadable image, skip it */ }
+    try { doc.addImage(logoDataUrl, "PNG", pageWidth - marginX - 32, bannerHeight / 2 - 16, 32, 32); } catch { /* bad/unreadable image, skip it */ }
   }
 
   // Billed By / Billed To columns
   const colWidth = (pageWidth - marginX * 2 - 24) / 2;
-  const leftEnd = drawBillingColumn(doc, marginX, colWidth, "Billed By", companyDetails);
-  const rightEnd = drawBillingColumn(doc, marginX + colWidth + 24, colWidth, "Billed To", vendorDetails);
+  const columnStartY = bannerHeight + 32;
+  const leftEnd = drawBillingColumn(doc, marginX, colWidth, "Billed By", companyDetails, columnStartY);
+  const rightEnd = drawBillingColumn(doc, marginX + colWidth + 24, colWidth, "Billed To", vendorDetails, columnStartY);
   let y = Math.max(leftEnd, rightEnd) + 14;
 
   // Meta line: scope label left, Period/Generated right
