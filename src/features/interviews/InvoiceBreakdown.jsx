@@ -104,6 +104,7 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
         <table className="w-full text-xs">
           <thead>
             <tr className="border-b border-gray-100">
+              <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Service</th>
               {showsProgramColumn && <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Program</th>}
               <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Duration</th>
               <th className="text-left font-semibold text-gray-400 uppercase tracking-wide px-3 py-2">Outcome</th>
@@ -116,9 +117,10 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
           </thead>
           <tbody className="divide-y divide-gray-50">
             {lineItems.length === 0 ? (
-              <tr><td colSpan={(showsProgramColumn ? 6 : 5) + (gstRate > 0 ? 2 : 0)} className="text-center text-gray-400 py-6">No payable interviews in this period.</td></tr>
+              <tr><td colSpan={(showsProgramColumn ? 7 : 6) + (gstRate > 0 ? 2 : 0)} className="text-center text-gray-400 py-6">No payable interviews in this period.</td></tr>
             ) : lineItems.map((l, i) => (
               <tr key={i}>
+                <td className="px-3 py-2 text-gray-700">Interviews</td>
                 {showsProgramColumn && (
                   <td className="px-3 py-2">
                     {l.programName
@@ -146,7 +148,7 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
           {lineItems.length > 0 && (
             <tfoot>
               <tr className="border-t-2 border-gray-800">
-                <td colSpan={showsProgramColumn ? 5 : 4} className="px-3 py-2.5 text-right font-bold text-gray-900">Total</td>
+                <td colSpan={showsProgramColumn ? 6 : 5} className="px-3 py-2.5 text-right font-bold text-gray-900">Total</td>
                 <td className="px-3 py-2.5 text-right font-bold text-gray-900">₹{(gstRate ? total - gstTotal : total).toLocaleString("en-IN")}</td>
                 {gstRate > 0 && <td className="px-3 py-2.5 text-right font-bold text-gray-900">₹{gstTotal.toLocaleString("en-IN")}</td>}
                 {gstRate > 0 && <td className="px-3 py-2.5 text-right font-bold text-gray-900">₹{total.toLocaleString("en-IN")}</td>}

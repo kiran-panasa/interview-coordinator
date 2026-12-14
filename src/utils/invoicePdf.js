@@ -167,16 +167,18 @@ export async function downloadInvoicePdf(invoice, billedByRecord) {
   const subtotalSum = lineItems.reduce((sum, l) => sum + l.subtotal, 0);
   const gstSum = gstRatePercent ? lineItems.reduce((sum, l) => sum + gstAmountFor(l.subtotal), 0) : 0;
 
-  const programColIdx = showsProgramColumn ? 0 : -1;
-  const durationColIdx = showsProgramColumn ? 1 : 0;
+  const programColIdx = showsProgramColumn ? 1 : -1;
+  const durationColIdx = showsProgramColumn ? 2 : 1;
 
   const head = [[
+    "Service",
     ...(showsProgramColumn ? ["Program"] : []),
     "Duration", "Outcome", "Count", "Rate",
     gstRatePercent > 0 ? "Amount" : "Subtotal",
     ...(gstRatePercent > 0 ? [`GST (${gstRatePercent}%)`, "Total"] : []),
   ]];
   const body = lineItems.map(l => [
+    "Interviews",
     ...(showsProgramColumn ? [l.programName || "—"] : []),
     `${l.duration} min`,
     OUTCOME_LABEL[l.outcome] || l.outcome,
@@ -186,6 +188,7 @@ export async function downloadInvoicePdf(invoice, billedByRecord) {
     ...(gstRatePercent > 0 ? [money(gstAmountFor(l.subtotal)), money(l.subtotal + gstAmountFor(l.subtotal))] : []),
   ]);
   const foot = [[
+    "",
     ...(showsProgramColumn ? [""] : []),
     "Total", "", "", "",
     money(subtotalSum),
