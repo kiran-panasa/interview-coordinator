@@ -6,6 +6,7 @@ import { getInvoicesForInterviewer, confirmInvoice } from "../../api/invoices";
 import { downloadInvoicePdf } from "../../utils/invoicePdf";
 import { formatDateOrdinal } from "../../utils/dates";
 import InvoiceBreakdown from "../../features/interviews/InvoiceBreakdown";
+import SignatureUpload from "../../features/interviews/SignatureUpload";
 
 function Card({ children, className = "" }) {
   return <div className={`bg-white rounded-[1.75rem] border border-gray-100 shadow-soft ${className}`}>{children}</div>;
@@ -25,6 +26,9 @@ export default function MyInvoicesPage() {
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState(null);
+  // Keyed by invoice id so a signature picked for one invoice doesn't leak
+  // onto another if more than one ever got expanded in the same session.
+  const [signatures, setSignatures] = useState({});
 
   useEffect(() => {
     if (!currentUser?.uid) return;
@@ -32,10 +36,14 @@ export default function MyInvoicesPage() {
   }, [currentUser?.uid]);
 
   const handleConfirm = async (inv) => {
-    await confirmInvoice(inv.id, currentUser.uid);
+    const signature = signatures[inv.id];
+    if (!signature) return;
+    const name = userProfile?.displayName || currentUser.email;
+    await confirmInvoice(inv.id, currentUser.uid, name, signature);
     setInvoices(cur => cur.map(x => x.id === inv.id
-      ? { ...x, status: "confirmed", confirmedAt: new Date().toISOString(), confirmedBy: currentUser.uid }
+      ? { ...x, status: "confirmed", confirmedAt: new Date().toISOString(), confirmedBy: currentUser.uid, confirmedByName: name, confirmationSignature: signature }
       : x));
+    setSignatures(cur => { const n = { ...cur }; delete n[inv.id]; return n; });
   };
 
   return (
@@ -96,14 +104,22 @@ export default function MyInvoicesPage() {
                     <InvoiceBreakdown lineItems={inv.lineItems} panelists={inv.panelists} total={inv.total}
                       invoice={inv} billedByRecord={userProfile} companyProfile={companyProfile} />
                     {status === "pending_confirmation" && (
-                      <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+                      <div className="space-y-2.5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
                         <p className="text-xs text-amber-800">
                           I confirm the interview counts and payment amount above are accurate.
                         </p>
-                        <button onClick={e => { e.stopPropagation(); handleConfirm(inv); }}
-                          className="flex-shrink-0 text-xs font-semibold text-white bg-brand-600 rounded-full px-4 py-1.5 hover:bg-brand-700 transition-colors">
-                          Confirm &amp; Proceed
-                        </button>
+                        <SignatureUpload
+                          value={signatures[inv.id] || null}
+                          onChange={sig => setSignatures(cur => sig ? { ...cur, [inv.id]: sig } : (() => { const n = { ...cur }; delete n[inv.id]; return n; })())}
+                        />
+                        <div className="flex justify-end">
+                          <button onClick={e => { e.stopPropagation(); handleConfirm(inv); }}
+                            disabled={!signatures[inv.id]}
+                            title={signatures[inv.id] ? "" : "Upload your signature first"}
+                            className="flex-shrink-0 text-xs font-semibold text-white bg-brand-600 rounded-full px-4 py-1.5 hover:bg-brand-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                            Confirm &amp; Proceed
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>

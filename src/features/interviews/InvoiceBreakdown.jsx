@@ -2,6 +2,7 @@ import { AlertTriangle } from "lucide-react";
 import { LABELS as STATUS_LABELS } from "../../components/Badge";
 import { programBadgeStyle, programDotColor, durationBadgeStyle, durationDotColor } from "../../utils/invoiceColors";
 import { vendorBillingDetails, companyBillingDetails } from "../../utils/invoiceBilling";
+import { formatDateOrdinal } from "../../utils/dates";
 
 // Same "Billed By" (NxtWave's own fixed profile) / "Billed To" (this
 // vendor's/panelist's own details) header the printable/PDF invoice shows
@@ -187,6 +188,17 @@ export default function InvoiceBreakdown({ lineItems, panelists, total, showPane
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {invoice?.confirmationSignature && (
+        <div className="bg-white rounded-xl border border-gray-100 p-4">
+          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-2">Confirmed with signature</p>
+          <img src={invoice.confirmationSignature} alt="Confirmation signature" className="h-14 object-contain border-b border-gray-300 pb-1" />
+          <p className="text-xs text-gray-500 mt-1.5">
+            {invoice.confirmedByName || "Signed"}
+            {invoice.confirmedAt && ` — ${formatDateOrdinal(invoice.confirmedAt.slice(0, 10))}`}
+          </p>
         </div>
       )}
     </div>

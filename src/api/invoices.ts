@@ -69,9 +69,22 @@ export async function getInvoicesForMonth(periodStart: string): Promise<Invoice[
 // this invoice belongs to checking the interview/payment counts are
 // accurate from their end — see the Invoice type's own comment on the
 // status workflow. One-way: never moves back to "pending_confirmation".
-export async function confirmInvoice(id: string, confirmedBy: string): Promise<void> {
+// `confirmationSignature` is the resized data URL from
+// utils/signatureImage.js (see SignatureUpload.jsx) — optional only
+// because admin's own "Confirm on their behalf" escape hatch
+// (AdminInvoicesPage.jsx) has no signature to attach.
+export async function confirmInvoice(
+  id: string,
+  confirmedBy: string,
+  confirmedByName?: string,
+  confirmationSignature?: string,
+): Promise<void> {
   await updateDoc(doc(db, "invoices", id), {
-    status: "confirmed", confirmedAt: new Date().toISOString(), confirmedBy,
+    status: "confirmed",
+    confirmedAt: new Date().toISOString(),
+    confirmedBy,
+    ...(confirmedByName ? { confirmedByName } : {}),
+    ...(confirmationSignature ? { confirmationSignature } : {}),
   });
 }
 

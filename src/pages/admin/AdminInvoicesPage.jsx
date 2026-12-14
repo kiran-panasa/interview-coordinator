@@ -205,8 +205,11 @@ export default function AdminInvoicesPage() {
   // someone down just to unblock Mark Processed isn't always realistic),
   // or for testing. Same one-way status move either way.
   const handleConfirm = async (inv) => {
-    await confirmInvoice(inv.id, currentUser.uid);
-    setInvoices(cur => cur.map(x => x.id === inv.id ? { ...x, status: "confirmed", confirmedAt: new Date().toISOString(), confirmedBy: currentUser.uid } : x));
+    const adminName = userProfile?.displayName || currentUser.email || "Admin";
+    await confirmInvoice(inv.id, currentUser.uid, adminName);
+    setInvoices(cur => cur.map(x => x.id === inv.id
+      ? { ...x, status: "confirmed", confirmedAt: new Date().toISOString(), confirmedBy: currentUser.uid, confirmedByName: adminName }
+      : x));
   };
   const handleMarkProcessed = async (inv) => {
     await markInvoiceProcessed(inv.id, currentUser.uid);

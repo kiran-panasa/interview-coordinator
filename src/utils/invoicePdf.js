@@ -237,6 +237,42 @@ export async function downloadInvoicePdf(invoice, billedByRecord) {
     },
   });
 
+  // Confirmation signature — same confirmationSignature data URL shown on
+  // InvoiceBreakdown.jsx, placed below the table so it's visible on the
+  // downloaded document too, not just on-screen. Absent on any invoice
+  // confirmed before this existed, or admin's own "Confirm on their behalf"
+  // escape hatch (no signature to attach there).
+  if (invoice.confirmationSignature) {
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const maxW = 140, maxH = 50;
+    let sigY = doc.lastAutoTable.finalY + 28;
+    if (sigY + maxH + 24 > pageHeight - marginX) {
+      doc.addPage();
+      sigY = marginX + 20;
+    }
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(156, 163, 175);
+    doc.text("CONFIRMED WITH SIGNATURE", marginX, sigY);
+    sigY += 10;
+    try {
+      const { width, height } = doc.getImageProperties(invoice.confirmationSignature);
+      const scale = Math.min(maxW / width, maxH / height, 1);
+      const drawW = width * scale, drawH = height * scale;
+      doc.addImage(invoice.confirmationSignature, "JPEG", marginX, sigY, drawW, drawH);
+      doc.setDrawColor(209, 213, 219);
+      doc.line(marginX, sigY + drawH + 4, marginX + maxW, sigY + drawH + 4);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(75, 85, 99);
+      const signedLine = [
+        invoice.confirmedByName || "Signed",
+        invoice.confirmedAt ? formatDateOrdinal(invoice.confirmedAt.slice(0, 10)) : null,
+      ].filter(Boolean).join(" — ");
+      doc.text(signedLine, marginX, sigY + drawH + 16);
+    } catch { /* bad/unreadable image, skip it */ }
+  }
+
   const filename = `${sanitizeFilename(invoice.invoiceNumber) || "invoice"}-${sanitizeFilename(vendorDetails.name)}.pdf`;
   doc.save(filename);
 }

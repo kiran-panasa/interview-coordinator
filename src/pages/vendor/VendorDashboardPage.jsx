@@ -20,6 +20,7 @@ import { isFeedbackOverdue } from "../../utils/feedbackDeadline";
 import { getInvoicesForVendor, getInvoicesForInterviewers, confirmInvoice } from "../../api/invoices";
 import { downloadInvoicePdf } from "../../utils/invoicePdf";
 import InvoiceBreakdown from "../../features/interviews/InvoiceBreakdown";
+import SignatureUpload from "../../features/interviews/SignatureUpload";
 import { exportInterviewerStats } from "../../utils/interviewerStatsExport";
 import { countsAsCompletedWork } from "../../utils/interviewCompletionStats";
 import DatePicker from "../../components/DatePicker";
@@ -274,6 +275,9 @@ export default function VendorDashboardPage() {
   const [expandedInvoiceId, setExpandedInvoiceId] = useState(null);
   const expandedInvoice = pastInvoices.find(inv => inv.id === expandedInvoiceId)
     || panelistInvoices.find(inv => inv.id === expandedInvoiceId) || null;
+  // Keyed by invoice id, same reasoning as MyInvoicesPage.jsx's own copy of
+  // this — gates confirming on having uploaded a signature first.
+  const [invoiceSignatures, setInvoiceSignatures] = useState({});
   // billedByRecord for an individual-scope invoice is THAT panelist's own
   // record (billingAddress/billingPan live there) — never the vendor's,
   // unlike a vendor-scope invoice (see vendorBillingDetails's own comment
@@ -400,8 +404,14 @@ export default function VendorDashboardPage() {
   // it's the vendor's own confirmation to give, not admin's to fake on
   // their behalf.
   const handleConfirmInvoice = async (inv) => {
-    await confirmInvoice(inv.id, currentUser.uid);
-    setPastInvoices(cur => cur.map(x => x.id === inv.id ? { ...x, status: "confirmed", confirmedAt: new Date().toISOString(), confirmedBy: currentUser.uid } : x));
+    const signature = invoiceSignatures[inv.id];
+    if (!signature) return;
+    const name = userProfile?.displayName || currentUser.email;
+    await confirmInvoice(inv.id, currentUser.uid, name, signature);
+    setPastInvoices(cur => cur.map(x => x.id === inv.id
+      ? { ...x, status: "confirmed", confirmedAt: new Date().toISOString(), confirmedBy: currentUser.uid, confirmedByName: name, confirmationSignature: signature }
+      : x));
+    setInvoiceSignatures(cur => { const n = { ...cur }; delete n[inv.id]; return n; });
   };
 
   if (!vendorId) {
@@ -1141,14 +1151,24 @@ export default function VendorDashboardPage() {
                            is read-only, same as admin-browsing is for a
                            vendor-scope invoice right below. */}
                         {!isAdminBrowsing && expandedInvoice.scope === "vendor" && (expandedInvoice.status || "pending_confirmation") === "pending_confirmation" && (
-                          <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+                          <div className="space-y-2.5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
                             <p className="text-xs text-amber-800">
                               I confirm the interview counts and payment amount above are accurate.
                             </p>
-                            <button onClick={() => handleConfirmInvoice(expandedInvoice)}
-                              className="flex-shrink-0 text-xs font-semibold text-white bg-brand-600 rounded-full px-4 py-1.5 hover:bg-brand-700 transition-colors">
-                              Confirm &amp; Proceed
-                            </button>
+                            <SignatureUpload
+                              value={invoiceSignatures[expandedInvoice.id] || null}
+                              onChange={sig => setInvoiceSignatures(cur => sig
+                                ? { ...cur, [expandedInvoice.id]: sig }
+                                : (() => { const n = { ...cur }; delete n[expandedInvoice.id]; return n; })())}
+                            />
+                            <div className="flex justify-end">
+                              <button onClick={() => handleConfirmInvoice(expandedInvoice)}
+                                disabled={!invoiceSignatures[expandedInvoice.id]}
+                                title={invoiceSignatures[expandedInvoice.id] ? "" : "Upload your signature first"}
+                                className="flex-shrink-0 text-xs font-semibold text-white bg-brand-600 rounded-full px-4 py-1.5 hover:bg-brand-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                                Confirm &amp; Proceed
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>

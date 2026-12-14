@@ -285,6 +285,15 @@ export interface Invoice {
   status?: InvoiceStatus;
   confirmedAt?: string;
   confirmedBy?: string; // uid of the vendor contact / interviewer who confirmed
+  confirmedByName?: string; // display name, same pairing as generatedBy/generatedByName
+  // A small (resized client-side, see utils/signatureImage.js), base64 data
+  // URL of the signature the vendor contact/interviewer uploaded at the
+  // moment they confirmed THIS invoice — gates confirmInvoice itself (see
+  // its own comment in api/invoices.ts), never a reusable profile-level
+  // signature quietly replayed across invoices. Shown under the line items
+  // on both InvoiceBreakdown.jsx and the downloadable PDF once present;
+  // absent on any invoice confirmed before this existed.
+  confirmationSignature?: string;
   processedAt?: string;
   processedBy?: string; // admin uid
 }
