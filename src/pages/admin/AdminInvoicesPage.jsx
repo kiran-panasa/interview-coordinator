@@ -6,7 +6,7 @@ import { useAuth } from "../../AuthContext";
 import { getPayRates, repairPayRateKeys } from "../../api/payRates";
 import { getFeedbackDeadlineSettings } from "../../api/feedbackDeadlineSettings";
 import {
-  getInvoicesForMonth, createInvoice, confirmInvoice, markInvoiceProcessed, deleteInvoice,
+  getInvoicesForMonth, createInvoice, markInvoiceProcessed, deleteInvoice,
 } from "../../api/invoices";
 import { getInterviewsForVendor, getInterviewsForInterviewers } from "../../api/interviews";
 import { computeInvoice } from "../../utils/invoiceCalc";
@@ -199,18 +199,6 @@ export default function AdminInvoicesPage() {
     setToast({ message: `Generated ${created} invoice${created === 1 ? "" : "s"}${skipped ? ` — skipped ${skipped} already generated for ${monthLabel(month)}.` : "."}` });
   };
 
-  // Normally the vendor contact/panelist confirms their own invoice from
-  // their own dashboard (see confirmInvoice's own comment in api/invoices.ts)
-  // — this is admin's own escape hatch for when they can't/won't (chasing
-  // someone down just to unblock Mark Processed isn't always realistic),
-  // or for testing. Same one-way status move either way.
-  const handleConfirm = async (inv) => {
-    const adminName = userProfile?.displayName || currentUser.email || "Admin";
-    await confirmInvoice(inv.id, currentUser.uid, adminName);
-    setInvoices(cur => cur.map(x => x.id === inv.id
-      ? { ...x, status: "confirmed", confirmedAt: new Date().toISOString(), confirmedBy: currentUser.uid, confirmedByName: adminName }
-      : x));
-  };
   const handleMarkProcessed = async (inv) => {
     await markInvoiceProcessed(inv.id, currentUser.uid);
     setInvoices(cur => cur.map(x => x.id === inv.id ? { ...x, status: "processed", processedAt: new Date().toISOString(), processedBy: currentUser.uid } : x));
@@ -327,7 +315,7 @@ export default function AdminInvoicesPage() {
                 <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Vendors</p>
                 {vendorInvoices.map(inv => <InvoiceRow key={inv.id} inv={inv} label={inv.vendorName} icon={Building2}
                   billedByRecord={vendors.find(v => v.id === inv.vendorId)} companyProfile={companyProfile}
-                  onConfirm={handleConfirm} onMarkProcessed={handleMarkProcessed} onDelete={handleDelete} />)}
+                  onMarkProcessed={handleMarkProcessed} onDelete={handleDelete} />)}
               </div>
             )}
             {individualInvoices.length > 0 && (
@@ -335,7 +323,7 @@ export default function AdminInvoicesPage() {
                 <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Individual Panelists</p>
                 {individualInvoices.map(inv => <InvoiceRow key={inv.id} inv={inv} label={inv.interviewerName} icon={UserIcon}
                   billedByRecord={users.find(u => u.id === inv.interviewerId)} companyProfile={companyProfile}
-                  onConfirm={handleConfirm} onMarkProcessed={handleMarkProcessed} onDelete={handleDelete} />)}
+                  onMarkProcessed={handleMarkProcessed} onDelete={handleDelete} />)}
               </div>
             )}
           </div>
@@ -345,7 +333,7 @@ export default function AdminInvoicesPage() {
   );
 }
 
-function InvoiceRow({ inv, label, icon: Icon, billedByRecord, companyProfile, onConfirm, onMarkProcessed, onDelete }) {
+function InvoiceRow({ inv, label, icon: Icon, billedByRecord, companyProfile, onMarkProcessed, onDelete }) {
   const [open, setOpen] = useState(false);
   const status = inv.status || "pending_confirmation";
   return (
@@ -370,13 +358,6 @@ function InvoiceRow({ inv, label, icon: Icon, billedByRecord, companyProfile, on
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             <p className="text-base font-bold text-gray-900">₹{inv.total.toLocaleString("en-IN")}</p>
-            {status === "pending_confirmation" && (
-              <button onClick={e => { e.stopPropagation(); onConfirm(inv); }}
-                title="Confirm on this panelist's/vendor's behalf — normally they'd do this themselves from their own dashboard."
-                className="flex items-center gap-1.5 text-xs font-semibold text-white bg-brand-600 rounded-full px-3 py-1.5 hover:bg-brand-700 transition-colors">
-                <Check className="w-3.5 h-3.5" /> Confirm
-              </button>
-            )}
             {status === "confirmed" && (
               <button onClick={e => { e.stopPropagation(); onMarkProcessed(inv); }}
                 className="flex items-center gap-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-full px-3 py-1.5 hover:bg-emerald-700 transition-colors">
