@@ -23,7 +23,29 @@ export function AuthProvider({ children }) {
   const [authStuck,    setAuthStuck]    = useState(false);
 
   const loadProfile = async (user) => {
-    let profile = await getMyProfile(user.uid).catch(e => { logError(e, { label: "getMyProfile" }); return null; });
+    // getMyProfile returning null legitimately means "no users/{uid} doc
+    // exists" (a plain getDoc, never throws just because the doc is
+    // missing) — genuinely different from the READ ITSELF failing
+    // (a network blip, a dropped request, a stale token, Firestore being
+    // briefly unreachable). The two used to collapse into the same `null`
+    // here via .catch(() => null), which meant a transient failure with
+    // nothing wrong with the account could reach the "no profile" branch
+    // below and have it mistaken for a brand-new illegitimate signup —
+    // permanently deleting a real person's Firebase Auth account over
+    // nothing worse than a dropped request. Keeping the two separate
+    // means that branch can only ever run on a CONFIRMED missing profile.
+    let profile, profileFetchFailed = false;
+    try {
+      profile = await getMyProfile(user.uid);
+    } catch (e) {
+      logError(e, { label: "getMyProfile" });
+      profileFetchFailed = true;
+    }
+
+    if (profileFetchFailed) {
+      setUserProfile(null);
+      return;
+    }
 
     if (!profile) {
       // New account — check invite to assign correct role/status immediately.
