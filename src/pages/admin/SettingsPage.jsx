@@ -304,6 +304,53 @@ export default function SettingsPage() {
     }
   };
 
+  // Finds anyone else already hit by the bug fixed in AuthContext.jsx
+  // (commit 39614a3) — a users/{uid} Firestore profile surviving while its
+  // matching Firebase AUTH account got deleted out from under it, locking
+  // that person out with a generic "Invalid email or password" and no way
+  // back in through the login page itself. Repair recreates the Auth
+  // account with that SAME uid (not a new one), so any interview/
+  // availability/invoice history already tied to it stays linked — same
+  // fix applied by hand via scripts/recover-auth-account.js the first time
+  // this was found, now self-serve from here.
+  const [orphanCheck, setOrphanCheck] = useState({ loading: false, error: "", results: null });
+  const [repairingId, setRepairingId] = useState(null);
+
+  const runOrphanCheck = async () => {
+    setOrphanCheck({ loading: true, error: "", results: null });
+    try {
+      const idToken = await currentUser.getIdToken();
+      const res = await fetch("/api/admin-find-orphaned-accounts", {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.message || "Check failed.");
+      setOrphanCheck({ loading: false, error: "", results: data.orphaned });
+    } catch (e) {
+      setOrphanCheck({ loading: false, error: e.message || "Check failed.", results: null });
+    }
+  };
+
+  const repairOrphan = async (o) => {
+    setRepairingId(o.uid);
+    try {
+      const idToken = await currentUser.getIdToken();
+      const res = await fetch("/api/admin-repair-orphaned-account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ targetUid: o.uid }),
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.message || "Repair failed.");
+      if (o.email) await sendPasswordResetEmail(auth, o.email).catch(() => {});
+      setOrphanCheck(prev => ({ ...prev, results: prev.results.filter(r => r.uid !== o.uid) }));
+      setToast({ message: `${o.displayName || o.email} repaired — a password reset email was sent to them.` });
+    } catch (e) {
+      setToast({ message: e.message || "Repair failed.", type: "error" });
+    }
+    setRepairingId(null);
+  };
+
   const openEditProfile = (u) => {
     setProfileModal(u);
     setProfileForm({
@@ -966,6 +1013,8 @@ export default function SettingsPage() {
           handleRemoveInvite={handleRemoveInvite} handleEditInviteEmail={handleEditInviteEmail}
           onOpenInviteModal={() => { setSavedInvite(null); setInviteForm(BLANK_INVITE); setInviteError(""); setShowInviteModal(true); }}
           onOpenCSV={() => { setCsvPreview([]); setCsvErrors([]); setShowCSV(true); }}
+          orphanCheck={orphanCheck} runOrphanCheck={runOrphanCheck}
+          repairingId={repairingId} repairOrphan={repairOrphan}
         />
       )}
 

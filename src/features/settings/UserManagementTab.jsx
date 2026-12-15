@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Upload, UserPlus, Users, Mail, Copy, Check, Shield, User as UserIcon, BookOpen, Search, Building2 } from "lucide-react";
+import { Upload, UserPlus, Users, Mail, Copy, Check, Shield, User as UserIcon, BookOpen, Search, Building2, ShieldAlert, Wrench, Loader2 } from "lucide-react";
 import { formatDateShort } from "../../utils/dates";
 import KebabMenu from "../../components/KebabMenu";
 import Pagination from "../../components/Pagination";
@@ -58,6 +58,7 @@ export default function UserManagementTab({
   openEditProfile,
   handleRemoveInvite, handleEditInviteEmail,
   onOpenInviteModal, onOpenCSV,
+  orphanCheck, runOrphanCheck, repairingId, repairOrphan,
 }) {
   return (
     <>
@@ -70,6 +71,57 @@ export default function UserManagementTab({
           Invite
         </Button>
       </div>
+
+      {/* Account health check — finds anyone whose Firestore profile
+         survived while their Firebase Auth login got deleted out from
+         under it (the bug fixed in AuthContext.jsx), which shows up to
+         them as a plain "Invalid email or password" they otherwise have
+         no way to self-diagnose. */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
+        className="mb-8 bg-white rounded-[1.75rem] border border-gray-100 shadow-soft p-5"
+      >
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-gray-400 flex-shrink-0" />
+            <div>
+              <h2 className="text-sm font-bold text-gray-900">Account Health Check</h2>
+              <p className="text-xs text-gray-400 mt-0.5">
+                Finds anyone whose login got lost while their profile survived — can't sign in, nothing wrong with their account otherwise.
+              </p>
+            </div>
+          </div>
+          <Button variant="secondary" size="sm" icon={orphanCheck.loading ? Loader2 : ShieldAlert}
+            onClick={runOrphanCheck} disabled={orphanCheck.loading}
+            className={orphanCheck.loading ? "[&_svg]:animate-spin" : ""}>
+            {orphanCheck.loading ? "Checking…" : "Run Check"}
+          </Button>
+        </div>
+        {orphanCheck.error && (
+          <p className="text-xs text-red-600 mt-3">{orphanCheck.error}</p>
+        )}
+        {orphanCheck.results && (
+          orphanCheck.results.length === 0 ? (
+            <p className="text-xs text-emerald-600 mt-3 font-medium">Nothing found — everyone's login is in sync with their profile.</p>
+          ) : (
+            <div className="mt-4 divide-y divide-gray-50 border-t border-gray-100">
+              {orphanCheck.results.map(o => (
+                <div key={o.uid} className="flex items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-gray-900 truncate">{o.displayName || "—"}</p>
+                    <p className="text-xs text-gray-500 font-mono truncate">{o.email}</p>
+                  </div>
+                  <Button variant="primary" size="sm" icon={repairingId === o.uid ? Loader2 : Wrench}
+                    onClick={() => repairOrphan(o)} disabled={repairingId === o.uid}
+                    className={`flex-shrink-0 ${repairingId === o.uid ? "[&_svg]:animate-spin" : ""}`}>
+                    {repairingId === o.uid ? "Repairing…" : "Repair & Email Reset Link"}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )
+        )}
+      </motion.div>
 
       {/* Users table */}
       <motion.div
