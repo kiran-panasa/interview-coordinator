@@ -54,6 +54,7 @@ export default function InterviewersPage() {
   const [search,         setSearch]         = useState("");
   const [filterSkill,    setFilterSkill]    = useState("");
   const [filterVendor,   setFilterVendor]   = useState("");
+  const [filterProfileForm, setFilterProfileForm] = useState("");
   const [showExport,     setShowExport]     = useState(false);
 
   // The default view only ever reads the 10 most recent interviewers for
@@ -61,7 +62,7 @@ export default function InterviewersPage() {
   // any of the filter dropdowns, and opening the Export menu (which needs
   // the complete active roster) all genuinely need the full list — see
   // getInterviewersPage / the pageItems state below.
-  const needsFullList = search.trim() !== "" || !!filterSkill || !!filterVendor || showExport;
+  const needsFullList = search.trim() !== "" || !!filterSkill || !!filterVendor || !!filterProfileForm || showExport;
   const { data: usersAll = [], isLoading } = useUsers(needsFullList);
   const { data: counts } = useInterviewerCounts();
   const interviewers = usersAll.filter(u =>
@@ -329,6 +330,9 @@ export default function InterviewersPage() {
     if (filterSkill    && !(u.skills      || []).includes(filterSkill))    return false;
     if (filterVendor === "__none__" && u.vendorId) return false;
     if (filterVendor && filterVendor !== "__none__" && u.vendorId !== filterVendor) return false;
+    if (filterProfileForm === "pending"      && !(u.profileFormRequired && !isProfileFormComplete(u))) return false;
+    if (filterProfileForm === "complete"     && !(u.profileFormRequired && isProfileFormComplete(u)))  return false;
+    if (filterProfileForm === "not_required" && u.profileFormRequired) return false;
     const q = search.toLowerCase();
     return !q ||
       u.displayName?.toLowerCase().includes(q) ||
@@ -337,8 +341,8 @@ export default function InterviewersPage() {
       u.companyRole?.toLowerCase().includes(q);
   });
 
-  const hasFilters = search || filterSkill || filterVendor;
-  const clearFilters = () => { setSearch(""); setFilterSkill(""); setFilterVendor(""); };
+  const hasFilters = search || filterSkill || filterVendor || filterProfileForm;
+  const clearFilters = () => { setSearch(""); setFilterSkill(""); setFilterVendor(""); setFilterProfileForm(""); };
 
   const { paged, page, setPage, totalPages, total, pageSize } = usePagination(filtered);
 
@@ -460,6 +464,12 @@ export default function InterviewersPage() {
           <option value="">All Vendors</option>
           <option value="__none__">No Vendor</option>
           {vendors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+        </select>
+        <select value={filterProfileForm} onChange={e => setFilterProfileForm(e.target.value)} className={SEL}>
+          <option value="">All Form Status</option>
+          <option value="pending">Form Pending</option>
+          <option value="complete">Form Complete</option>
+          <option value="not_required">Not Required</option>
         </select>
         {hasFilters && (
           <button onClick={clearFilters} className="text-sm text-gray-500 hover:text-gray-800 px-2 transition-colors">
