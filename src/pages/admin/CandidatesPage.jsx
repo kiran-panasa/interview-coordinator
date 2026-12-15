@@ -87,6 +87,12 @@ const CLOSED_STATUS = "__closed__";
 // entirely, while a plain "No-show" filter would wrongly include someone
 // who's already actually done.
 const EVER_COMPLETED_STATUS = "__ever_completed__";
+// Deliberately excludes "not_started" (handled by its own real-status
+// checkbox) — this bucket means "has at least one actual attempt on
+// record (scheduled/no-show/cancelled/declined/etc.) but none of them
+// ever completed," so it never overlaps with "No Interview Taken Yet."
+// Together the two options cover every non-completed candidate exactly
+// once instead of one being a confusing superset of the other.
 const NEVER_COMPLETED_STATUS = "__never_completed__";
 // effectiveMaxAttempts/NoShows/Cancellations + computeBlocked now live in
 // ../../utils/candidateBlocking (shared with ScheduleInterviewModal.jsx's
@@ -788,7 +794,7 @@ export default function CandidatesPage() {
         || (filterStatuses.includes(BLOCKED_STATUS) && s.blocked && s.blockKind !== "attempt")
         || (filterStatuses.includes(CLOSED_STATUS) && s.blocked && s.blockKind === "attempt")
         || (filterStatuses.includes(EVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) > 0)
-        || (filterStatuses.includes(NEVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) === 0)
+        || (filterStatuses.includes(NEVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) === 0 && s.status !== "not_started")
       );
     });
   }, [filtered, filterStatuses, statusByCandidateId, filterTemplateIds]);
@@ -826,7 +832,7 @@ export default function CandidatesPage() {
         || (filterStatuses.includes(BLOCKED_STATUS) && s.blocked && s.blockKind !== "attempt")
         || (filterStatuses.includes(CLOSED_STATUS) && s.blocked && s.blockKind === "attempt")
         || (filterStatuses.includes(EVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) > 0)
-        || (filterStatuses.includes(NEVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) === 0)
+        || (filterStatuses.includes(NEVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) === 0 && s.status !== "not_started")
       );
     });
   }, [crossProgramFiltered, filterStatuses, statusByCandidateId, filterTemplateIds]);
@@ -937,7 +943,7 @@ export default function CandidatesPage() {
       if (relevant.some(s => s.blocked && s.blockKind !== "attempt")) counts[BLOCKED_STATUS] = (counts[BLOCKED_STATUS] || 0) + 1;
       if (relevant.some(s => s.blocked && s.blockKind === "attempt")) counts[CLOSED_STATUS] = (counts[CLOSED_STATUS] || 0) + 1;
       if (relevant.some(s => (s.attemptsUsed || 0) > 0)) counts[EVER_COMPLETED_STATUS] = (counts[EVER_COMPLETED_STATUS] || 0) + 1;
-      if (relevant.some(s => (s.attemptsUsed || 0) === 0)) counts[NEVER_COMPLETED_STATUS] = (counts[NEVER_COMPLETED_STATUS] || 0) + 1;
+      if (relevant.some(s => (s.attemptsUsed || 0) === 0 && s.status !== "not_started")) counts[NEVER_COMPLETED_STATUS] = (counts[NEVER_COMPLETED_STATUS] || 0) + 1;
     });
     return counts;
   }, [needsFullList, filtered, statusByCandidateId, filterTemplateIds]);
@@ -1258,9 +1264,15 @@ export default function CandidatesPage() {
               // the Status color legend further down since that's purely
               // informational, not a filter.
               ...["not_started", "scheduled", "completed", "partially_completed", "cancelled", "declined", "no_show"].map(k => ({
-                id: k, name: `${STATUS_LABELS[k]}${statusCounts ? ` (${statusCounts[k] || 0})` : ""}`,
+                // "not_started" gets its own clarifying label here only
+                // (not in STATUS_LABELS itself, which is shared with every
+                // status badge in the app) — this dropdown now sits right
+                // next to "Attempted but Never Completed" below, so it
+                // needs to read as "never even attempted," not just "no
+                // interview yet."
+                id: k, name: `${k === "not_started" ? "Never Attempted" : STATUS_LABELS[k]}${statusCounts ? ` (${statusCounts[k] || 0})` : ""}`,
               })),
-              // Its own bucket, not folded into "No Interview Taken Yet" —
+              // Its own bucket, not folded into "Never Attempted" —
               // that means "has a template, hasn't booked it"; this means
               // "has no template at all" (e.g. uploaded but never
               // assigned a round). Keeping them separate is also what lets
@@ -1276,9 +1288,12 @@ export default function CandidatesPage() {
               // Unlike every option above (which only looks at the latest
               // interview), these look at the candidate's whole attempt
               // history for the template — "did a Completed ever happen,
-              // no matter what came after" / "never happened at all".
+              // no matter what came after" / "attempted but it never did."
+              // NEVER_COMPLETED_STATUS deliberately excludes not_started
+              // candidates (they're "Never Attempted" above instead), so
+              // the two options never overlap.
               { id: EVER_COMPLETED_STATUS, name: `Completed (Any Attempt)${statusCounts ? ` (${statusCounts[EVER_COMPLETED_STATUS] || 0})` : ""}` },
-              { id: NEVER_COMPLETED_STATUS, name: `Never Completed${statusCounts ? ` (${statusCounts[NEVER_COMPLETED_STATUS] || 0})` : ""}` },
+              { id: NEVER_COMPLETED_STATUS, name: `Attempted but Never Completed${statusCounts ? ` (${statusCounts[NEVER_COMPLETED_STATUS] || 0})` : ""}` },
             ]}
             value={filterStatuses}
             onChange={ids => { setFilterStatuses(ids); setCandPage(1); }}
