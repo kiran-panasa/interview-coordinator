@@ -99,9 +99,9 @@ export default function SettingsPage() {
   // ── Edit Profile modal ─────────────────────────────────────────────────────
   // One combined form (name/email/phone/role) instead of separate Set
   // Phone / Change Email kebab entries — email changes still route through
-  // /api/admin-update-user-email (see that file for why: it updates the
-  // actual Firebase Auth login account, not just the Firestore display
-  // field, which a plain updateUser() can't do for another user).
+  // /api/admin-actions (action: "update_email"; see that file for why: it
+  // updates the actual Firebase Auth login account, not just the Firestore
+  // display field, which a plain updateUser() can't do for another user).
   const [profileModal,  setProfileModal]  = useState(null); // user object | null
   const [profileForm,   setProfileForm]   = useState({ displayName: "", email: "", phone: "", role: "interviewer" });
   const [profileSaving, setProfileSaving] = useState(false);
@@ -320,8 +320,10 @@ export default function SettingsPage() {
     setOrphanCheck({ loading: true, error: "", results: null });
     try {
       const idToken = await currentUser.getIdToken();
-      const res = await fetch("/api/admin-find-orphaned-accounts", {
-        headers: { Authorization: `Bearer ${idToken}` },
+      const res = await fetch("/api/admin-actions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ action: "find_orphans" }),
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.message || "Check failed.");
@@ -335,10 +337,10 @@ export default function SettingsPage() {
     setRepairingId(o.uid);
     try {
       const idToken = await currentUser.getIdToken();
-      const res = await fetch("/api/admin-repair-orphaned-account", {
+      const res = await fetch("/api/admin-actions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({ targetUid: o.uid }),
+        body: JSON.stringify({ action: "repair_orphan", targetUid: o.uid }),
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.message || "Repair failed.");
@@ -385,10 +387,10 @@ export default function SettingsPage() {
       let emailResult = null;
       if (email.toLowerCase() !== (profileModal.email || "").toLowerCase()) {
         const idToken = await currentUser.getIdToken();
-        const resp = await fetch("/api/admin-update-user-email", {
+        const resp = await fetch("/api/admin-actions", {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-          body: JSON.stringify({ targetUserId: profileModal.id, newEmail: email }),
+          body: JSON.stringify({ action: "update_email", targetUserId: profileModal.id, newEmail: email }),
         });
         const raw = await resp.text();
         try {
@@ -396,7 +398,7 @@ export default function SettingsPage() {
         } catch {
           // Not JSON — the endpoint crashed before it could answer properly.
           // Say so plainly instead of surfacing a JSON parse error.
-          setProfileError(`Email update failed on the server (HTTP ${resp.status}). Check the Vercel function logs for /api/admin-update-user-email.`);
+          setProfileError(`Email update failed on the server (HTTP ${resp.status}). Check the Vercel function logs for /api/admin-actions.`);
           setProfileSaving(false);
           return;
         }
