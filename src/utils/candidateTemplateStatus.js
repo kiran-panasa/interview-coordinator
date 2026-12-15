@@ -110,6 +110,16 @@ export function statusesFromBulkPairMap(candidate, templatesById, pairMap) {
       status: found?.status || "not_started",
       attemptNumber: found?.attemptNumber || 1,
       note: found?.note || "",
+      // Spreading `counts` (not just handing it to computeBlocked below)
+      // is what's new here — without attemptsUsed/noShowCount/cancelCount
+      // actually present on the returned entry, CandidatesPage.jsx's
+      // "Completed (Any Attempt)"/"Never Completed" filters (which read
+      // s.attemptsUsed) silently got `undefined` for every candidate
+      // whose status came from this bulk path, instead of just for the
+      // handful fetched one-by-one via getCandidateTemplateStatuses —
+      // which is every candidate once any Search/Template/Date/Status
+      // filter is active (see needsFullList there).
+      ...counts,
       ...computeBlocked(template, tid, candidate, counts, found?.status),
     };
   });
