@@ -73,6 +73,21 @@ const BLOCKED_STATUS = "__blocked__";
 // under "Blocked" alongside a genuine no-show/cancellation block. See the
 // "Closed" chip in the Status column below.
 const CLOSED_STATUS = "__closed__";
+
+// Two more pseudo-statuses — unlike every status above (which only ever
+// looks at the LATEST interview for a candidate+template), these look at
+// the candidate's WHOLE history for that template via attemptsUsed (a
+// running tally of every Completed interview found, computed in
+// candidateTemplateStatus.js regardless of order — attempt 1 Completed,
+// attempt 2 No-show, attempt 3 Completed still ends with attemptsUsed=2).
+// Needed because the Status filter otherwise can't answer "did they ever
+// pass this, no matter what their most recent attempt did" — e.g. a
+// candidate whose latest attempt is No-show might have already completed
+// earlier, and today's "Completed" filter (latest-only) would miss them
+// entirely, while a plain "No-show" filter would wrongly include someone
+// who's already actually done.
+const EVER_COMPLETED_STATUS = "__ever_completed__";
+const NEVER_COMPLETED_STATUS = "__never_completed__";
 // effectiveMaxAttempts/NoShows/Cancellations + computeBlocked now live in
 // ../../utils/candidateBlocking (shared with ScheduleInterviewModal.jsx's
 // admin-scheduling warning) — same override precedence/defaults as the
@@ -772,6 +787,8 @@ export default function CandidatesPage() {
         filterStatuses.includes(s.status)
         || (filterStatuses.includes(BLOCKED_STATUS) && s.blocked && s.blockKind !== "attempt")
         || (filterStatuses.includes(CLOSED_STATUS) && s.blocked && s.blockKind === "attempt")
+        || (filterStatuses.includes(EVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) > 0)
+        || (filterStatuses.includes(NEVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) === 0)
       );
     });
   }, [filtered, filterStatuses, statusByCandidateId, filterTemplateIds]);
@@ -808,6 +825,8 @@ export default function CandidatesPage() {
         filterStatuses.includes(s.status)
         || (filterStatuses.includes(BLOCKED_STATUS) && s.blocked && s.blockKind !== "attempt")
         || (filterStatuses.includes(CLOSED_STATUS) && s.blocked && s.blockKind === "attempt")
+        || (filterStatuses.includes(EVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) > 0)
+        || (filterStatuses.includes(NEVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) === 0)
       );
     });
   }, [crossProgramFiltered, filterStatuses, statusByCandidateId, filterTemplateIds]);
@@ -917,6 +936,8 @@ export default function CandidatesPage() {
       seen.forEach(status => { counts[status] = (counts[status] || 0) + 1; });
       if (relevant.some(s => s.blocked && s.blockKind !== "attempt")) counts[BLOCKED_STATUS] = (counts[BLOCKED_STATUS] || 0) + 1;
       if (relevant.some(s => s.blocked && s.blockKind === "attempt")) counts[CLOSED_STATUS] = (counts[CLOSED_STATUS] || 0) + 1;
+      if (relevant.some(s => (s.attemptsUsed || 0) > 0)) counts[EVER_COMPLETED_STATUS] = (counts[EVER_COMPLETED_STATUS] || 0) + 1;
+      if (relevant.some(s => (s.attemptsUsed || 0) === 0)) counts[NEVER_COMPLETED_STATUS] = (counts[NEVER_COMPLETED_STATUS] || 0) + 1;
     });
     return counts;
   }, [needsFullList, filtered, statusByCandidateId, filterTemplateIds]);
@@ -1252,6 +1273,12 @@ export default function CandidatesPage() {
               // own separate "Closed" bucket just below, not counted here.
               { id: BLOCKED_STATUS, name: `Blocked${statusCounts ? ` (${statusCounts[BLOCKED_STATUS] || 0})` : ""}` },
               { id: CLOSED_STATUS, name: `Closed${statusCounts ? ` (${statusCounts[CLOSED_STATUS] || 0})` : ""}` },
+              // Unlike every option above (which only looks at the latest
+              // interview), these look at the candidate's whole attempt
+              // history for the template — "did a Completed ever happen,
+              // no matter what came after" / "never happened at all".
+              { id: EVER_COMPLETED_STATUS, name: `Completed (Any Attempt)${statusCounts ? ` (${statusCounts[EVER_COMPLETED_STATUS] || 0})` : ""}` },
+              { id: NEVER_COMPLETED_STATUS, name: `Never Completed${statusCounts ? ` (${statusCounts[NEVER_COMPLETED_STATUS] || 0})` : ""}` },
             ]}
             value={filterStatuses}
             onChange={ids => { setFilterStatuses(ids); setCandPage(1); }}
