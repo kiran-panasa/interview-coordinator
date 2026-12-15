@@ -13,7 +13,7 @@ import {
   signOut,
 } from "firebase/auth";
 import Button from "../../components/Button";
-import { getInviteByEmail } from "../../api/firestore";
+import { getAnyInviteByEmail } from "../../api/firestore";
 import { BOOTSTRAP_EMAIL } from "../../constants/roles";
 
 const FIREBASE_ERRORS = {
@@ -82,11 +82,17 @@ export default function LoginPage() {
         // -> User Management's pending-approval list. Only someone an admin
         // already invited (Settings -> Invite) is allowed to actually create
         // an account; everyone else gets the account deleted immediately so
-        // it never reaches the pending list at all.
+        // it never reaches the pending list at all. Checked via ANY invite
+        // record (not just a still-"pending" one) — same reasoning as
+        // AuthContext.jsx's loadProfile — so someone re-signing-up because
+        // their account/profile was lost (e.g. the bug that used to
+        // auto-delete it on login, now fixed there too) isn't ALSO rejected
+        // here just because their original invite already flipped to
+        // "registered" the first time around.
         const isBootstrap = trimmedEmail.toLowerCase() === BOOTSTRAP_EMAIL.toLowerCase();
         const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
         if (!isBootstrap) {
-          const invite = await getInviteByEmail(cred.user.email).catch(() => null);
+          const invite = await getAnyInviteByEmail(cred.user.email).catch(() => null);
           if (!invite) {
             await cred.user.delete().catch(() => {});
             await signOut(auth).catch(() => {});
