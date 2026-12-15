@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useCallback, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth } from "./firebase";
-import { getMyProfile, createUserProfile, updateUser, getInviteByEmail, getAnyInviteByEmail, updateInvite } from "./api/firestore";
+import { getMyProfile, createUserProfile, getAnyInviteByEmail, updateInvite } from "./api/firestore";
 import { logError } from "./utils/logger";
 import { onFirestoreListenerError } from "./utils/firestoreSubscribe";
 import { BOOTSTRAP_EMAIL } from "./constants/roles";
@@ -26,24 +26,37 @@ export function AuthProvider({ children }) {
     let profile = await getMyProfile(user.uid).catch(e => { logError(e, { label: "getMyProfile" }); return null; });
 
     if (!profile) {
-      // New account — check invite to assign correct role/status immediately
+      // New account — check invite to assign correct role/status immediately.
+      // ANY invite record (not just one still sitting "pending") counts as
+      // proof this person was legitimately invited — a "registered" invite
+      // just means they already signed up here before, and if their
+      // users/{uid} doc is missing now (deleted outside the app, or never
+      // finished writing), that's lost profile data, not evidence they were
+      // never invited. Checking only a pending invite here used to treat
+      // that exact case as a brand-new illegitimate signup and delete the
+      // Auth account below — and since the SAME check ran again on every
+      // retry (their invite stays "registered", never "pending" again),
+      // every subsequent login attempt deleted the account again right
+      // after Firebase accepted the password, which looks from the login
+      // form like a permanent, unfixable "Invalid email or password".
       const isBootstrap = user.email?.toLowerCase() === BOOTSTRAP_EMAIL.toLowerCase();
-      const invite = !isBootstrap ? await getInviteByEmail(user.email).catch(e => { logError(e, { label: "getInviteByEmail" }); return null; }) : null;
-      // No invite for this email (and not the bootstrap admin) — reject the
-      // signup outright, same policy LoginPage.jsx's own public signup form
-      // already enforces (its own comment: "only someone an admin already
-      // invited is allowed to actually create an account"). This used to
-      // instead write a "pending" profile here, which raced against
-      // LoginPage.jsx's own identical invite check running concurrently off
-      // the SAME signup — onAuthStateChanged fires as soon as the Auth
-      // account exists, independently of LoginPage's own await chain, so
-      // whichever of the two finished first decided the outcome. When THIS
-      // one lost the race, LoginPage.jsx's cred.user.delete() removed the
-      // AUTH account afterward, but that call never touches Firestore —
-      // leaving this "pending" doc behind forever, orphaned under a uid
-      // with no account left at all. Doing the exact same reject-not-create
-      // here closes the race by making both sides converge on the same
-      // "nothing is written" outcome, whichever actually runs first.
+      const invite = !isBootstrap ? await getAnyInviteByEmail(user.email).catch(e => { logError(e, { label: "getAnyInviteByEmail" }); return null; }) : null;
+      // No invite for this email at all (and not the bootstrap admin) —
+      // reject the signup outright, same policy LoginPage.jsx's own public
+      // signup form already enforces (its own comment: "only someone an
+      // admin already invited is allowed to actually create an account").
+      // This used to instead write a "pending" profile here, which raced
+      // against LoginPage.jsx's own identical invite check running
+      // concurrently off the SAME signup — onAuthStateChanged fires as soon
+      // as the Auth account exists, independently of LoginPage's own await
+      // chain, so whichever of the two finished first decided the outcome.
+      // When THIS one lost the race, LoginPage.jsx's cred.user.delete()
+      // removed the AUTH account afterward, but that call never touches
+      // Firestore — leaving this "pending" doc behind forever, orphaned
+      // under a uid with no account left at all. Doing the exact same
+      // reject-not-create here closes the race by making both sides
+      // converge on the same "nothing is written" outcome, whichever
+      // actually runs first.
       if (!isBootstrap && !invite) {
         await user.delete().catch(e => logError(e, { label: "rejectSignup:deleteAuthUser", uid: user.uid }));
         await signOut(auth).catch(() => {});
@@ -63,29 +76,23 @@ export function AuthProvider({ children }) {
         vendorContactFor: invite?.vendorId || null,
         createdAt:   new Date().toISOString(),
       }).catch(e => logError(e, { label: "createUserProfile", uid: user.uid }));
-      if (invite) {
+      if (invite?.status === "pending") {
         await updateInvite(invite.id, { status: "registered", registeredAt: new Date().toISOString() })
           .catch(e => logError(e, { label: "updateInvite:registered", inviteId: invite.id }));
       }
       profile = await getMyProfile(user.uid).catch(e => { logError(e, { label: "getMyProfile:post-create" }); return null; });
-    } else if (profile.status === "pending") {
-      // Profile stuck as pending — check ANY invite (pending or already registered)
-      // to recover accounts where the race condition created a pending profile
-      const invite = await getAnyInviteByEmail(user.email).catch(e => { logError(e, { label: "getAnyInviteByEmail" }); return null; });
-      if (invite) {
-        await updateUser(user.uid, {
-          role:        "interviewer",
-          status:      "active",
-          displayName: profile.displayName || invite.name,
-          phone:       profile.phone       || invite.phone || null,
-        }).catch(e => logError(e, { label: "updateUser:pending-recovery", uid: user.uid }));
-        if (invite.status === "pending") {
-          await updateInvite(invite.id, { status: "registered", registeredAt: new Date().toISOString() })
-            .catch(e => logError(e, { label: "updateInvite:recovery", inviteId: invite.id }));
-        }
-        profile = await getMyProfile(user.uid).catch(e => { logError(e, { label: "getMyProfile:post-recovery" }); return null; });
-      }
     }
+    // Deliberately no auto-recovery for an existing profile.status ===
+    // "pending" — today that ONLY ever happens via Settings -> User
+    // Management's "Revoke access" (see SettingsPage.jsx's revoke()), a
+    // deliberate admin action. An earlier version of this function treated
+    // ANY pending profile as a leftover race-condition artifact and
+    // silently reactivated it (as role "interviewer", no less, regardless
+    // of what role they'd actually had) the next time that person merely
+    // loaded the app — which meant Revoke access never actually stuck for
+    // anyone who'd ever been through a normal invite+signup, undoing itself
+    // within one login. A revoked account now stays on PendingPage.jsx
+    // ("Awaiting Approval") until an admin explicitly Approves it again.
 
     setUserProfile(profile);
   };
