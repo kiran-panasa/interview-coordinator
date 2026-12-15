@@ -7,6 +7,8 @@ import { useUnreadUserNotifications } from "../hooks/subscriptions";
 import { checkAndSendFeedbackNudges } from "../services/nudge.service";
 import { useVendors } from "../hooks/queries";
 import ErrorBoundary from "./ErrorBoundary";
+import MandatoryProfileModal from "./MandatoryProfileModal";
+import { isProfileFormComplete } from "../utils/profileForm";
 import { ROLE_LABELS } from "../constants/roles";
 import {
   LayoutDashboard, CalendarClock, CalendarDays, Clock3, Bell, UserCircle, Info, LogOut, Building2, Trophy, IndianRupee, Menu, X,
@@ -65,9 +67,11 @@ export default function InterviewerLayout() {
   }, [currentUser?.uid, userProfile?.email]);
 
   const initials = (userProfile?.displayName || userProfile?.email || "?").trim().charAt(0).toUpperCase();
+  const needsProfileForm = !!userProfile?.profileFormRequired && !isProfileFormComplete(userProfile);
 
   return (
     <div className="flex min-h-screen bg-gray-50">
+      {needsProfileForm && <MandatoryProfileModal />}
       {/* Mobile-only top bar — the only way to open the sidebar below md. */}
       <div className="md:hidden fixed top-0 inset-x-0 z-30 h-14 bg-white border-b border-gray-100 flex items-center gap-3 px-4">
         <button onClick={() => setMobileNavOpen(true)} className="p-1.5 -ml-1.5 text-gray-500 hover:text-gray-700">

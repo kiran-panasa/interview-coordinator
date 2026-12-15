@@ -23,6 +23,7 @@ import { SkeletonRows } from "../../components/Skeleton";
 import { usePagination } from "../../hooks/usePagination";
 import ImportSkillsModal from "../../features/interviewers/ImportSkillsModal";
 import { parseSkillsImportCSV } from "../../utils/skillsImportCSV";
+import { isProfileFormComplete } from "../../utils/profileForm";
 
 const SEL = "border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white";
 
@@ -243,6 +244,28 @@ export default function InterviewersPage() {
     }
   };
 
+  const handleToggleProfileFormRequired = async (u) => {
+    const next = !u.profileFormRequired;
+    try {
+      await updateUser(u.id, { profileFormRequired: next });
+      refreshAfterMutation();
+      setToast({ message: next ? `Mandatory profile form required for ${u.displayName || u.email}.` : `Mandatory profile form no longer required for ${u.displayName || u.email}.` });
+    } catch (e) {
+      setToast({ message: e.message, type: "error" });
+    }
+  };
+
+  const handleBulkRequireProfileForm = async () => {
+    try {
+      await Promise.all([...selectedIds].map(id => updateUser(id, { profileFormRequired: true })));
+      refreshAfterMutation();
+      setToast({ message: `Mandatory profile form required for ${selectedIds.size} interviewer${selectedIds.size !== 1 ? "s" : ""}.` });
+      setSelectedIds(new Set());
+    } catch (e) {
+      setToast({ message: e.message, type: "error" });
+    }
+  };
+
   const allPageSelected = paged => paged.length > 0 && paged.every(u => selectedIds.has(u.id));
   const somePageSelected = paged => paged.some(u => selectedIds.has(u.id));
 
@@ -406,6 +429,11 @@ export default function InterviewersPage() {
               Restore Selected
             </Button>
           )}
+          {!showArchived && (
+            <Button variant="primary" size="sm" onClick={handleBulkRequireProfileForm}>
+              Require Profile Form
+            </Button>
+          )}
           <button onClick={() => setSelectedIds(new Set())}
             className="text-sm text-brand-500 hover:text-brand-700 transition-colors">
             Clear selection
@@ -486,15 +514,25 @@ export default function InterviewersPage() {
                         ...(!showArchived ? [
                           { label: "View Availability", onClick: () => viewAvailability(u) },
                           { label: "Edit",              onClick: () => openEdit(u) },
+                          { label: u.profileFormRequired ? "Don't Require Profile Form" : "Require Profile Form", onClick: () => handleToggleProfileFormRequired(u) },
                           ...(canDelete ? [{ label: "Archive", onClick: () => handleDelete(u), danger: true }] : []),
                         ] : [
                           ...(canDelete ? [{ label: "Restore", onClick: () => handleRestore(u) }] : []),
                         ]),
                       ]} />
                     </div>
-                    <span className="inline-flex items-center text-[10px] font-semibold text-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-200 px-1.5 py-0.5 rounded-full mt-1">
-                      Interviewer
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                      <span className="inline-flex items-center text-[10px] font-semibold text-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-200 px-1.5 py-0.5 rounded-full">
+                        Interviewer
+                      </span>
+                      {u.profileFormRequired && (
+                        <span className={`inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-full ring-1 ring-inset ${
+                          isProfileFormComplete(u) ? "text-emerald-700 bg-emerald-50 ring-emerald-200" : "text-amber-700 bg-amber-50 ring-amber-200"
+                        }`}>
+                          {isProfileFormComplete(u) ? "Form Complete" : "Form Pending"}
+                        </span>
+                      )}
+                    </div>
                     {showArchived && u.archivedAt && (
                       <p className="text-[10px] text-amber-600 mt-1">
                         Archived {new Date(u.archivedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
@@ -567,9 +605,18 @@ export default function InterviewersPage() {
                       </div>
                       <div>
                         <p className="font-semibold text-gray-900 leading-tight">{u.displayName || "—"}</p>
-                        <span className="inline-flex items-center text-[10px] font-semibold text-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-200 px-1.5 py-0.5 rounded-full">
-                          Interviewer
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="inline-flex items-center text-[10px] font-semibold text-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-200 px-1.5 py-0.5 rounded-full">
+                            Interviewer
+                          </span>
+                          {u.profileFormRequired && (
+                            <span className={`inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-full ring-1 ring-inset ${
+                              isProfileFormComplete(u) ? "text-emerald-700 bg-emerald-50 ring-emerald-200" : "text-amber-700 bg-amber-50 ring-amber-200"
+                            }`}>
+                              {isProfileFormComplete(u) ? "Form Complete" : "Form Pending"}
+                            </span>
+                          )}
+                        </div>
                         {showArchived && u.archivedAt && (
                           <p className="text-[10px] text-amber-600 mt-0.5">
                             Archived {new Date(u.archivedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
@@ -631,6 +678,7 @@ export default function InterviewersPage() {
                       ...(!showArchived ? [
                         { label: "View Availability", onClick: () => viewAvailability(u) },
                         { label: "Edit",              onClick: () => openEdit(u) },
+                        { label: u.profileFormRequired ? "Don't Require Profile Form" : "Require Profile Form", onClick: () => handleToggleProfileFormRequired(u) },
                         ...(canDelete ? [{ label: "Archive", onClick: () => handleDelete(u), danger: true }] : []),
                       ] : [
                         ...(canDelete ? [{ label: "Restore", onClick: () => handleRestore(u) }] : []),

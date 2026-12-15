@@ -48,6 +48,20 @@ export interface User {
   // invoice (src/utils/invoicePdf.js). Absent for everyone else.
   billingAddress?: string;
   billingPan?: string;
+  // Profile fields collected on ProfilePage.jsx (self-serve, optional) and
+  // also, when profileFormRequired is set, via the mandatory first-login
+  // popup (MandatoryProfileModal.jsx) — same fields, same storage, just two
+  // different entry points. See utils/profileForm.js for the required set.
+  company?: string;
+  companyRole?: string;
+  experience?: string;
+  linkedin?: string;
+  // Admin-picked per interviewer (InterviewersPage.jsx "Require Profile
+  // Form") for anyone whose details admin doesn't already have on file —
+  // when set and the fields above aren't all filled in yet, InterviewerLayout.jsx
+  // blocks the whole portal behind MandatoryProfileModal until they are.
+  profileFormRequired?: boolean;
+  profileFormCompletedAt?: string;
 }
 
 // An outsourcing vendor an interviewer can be grouped under (Settings →
