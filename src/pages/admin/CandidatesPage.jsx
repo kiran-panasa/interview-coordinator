@@ -272,6 +272,13 @@ export default function CandidatesPage() {
   const [filterStatuses,    setFilterStatuses]    = useState([]);
   const [filterDateFrom,    setFilterDateFrom]    = useState("");
   const [filterDateTo,      setFilterDateTo]      = useState("");
+  // AND-NOT on top of the Status selection above — e.g. Cancelled +
+  // No-show normally includes anyone cancelled/no-show on ANY of their
+  // relevant templates, even if they already completed a different one.
+  // Flipping this on drops anyone with attemptsUsed > 0 (same scope as
+  // EVER_COMPLETED_STATUS) from the result, for a clean "actually needs
+  // outreach" list instead of double-counting someone already done.
+  const [excludeEverCompleted, setExcludeEverCompleted] = useState(false);
   const templatesById = useMemo(() => new Map(templates.map(t => [t.id, t])), [templates]);
   // Latest-attempt status per candidate, keyed by candidate id — a Map of
   // candidateId -> the array getCandidateTemplateStatuses returns. Two
@@ -292,14 +299,14 @@ export default function CandidatesPage() {
   // only those trigger the real full-collection fetch — see useCandidates's
   // `enabled` param.
   const needsFullList = showArchived || activeProgram === "unassigned" || search.trim() !== "" || showCSV
-    || filterTemplateIds.length > 0 || filterStatuses.length > 0 || !!filterDateFrom || !!filterDateTo;
+    || filterTemplateIds.length > 0 || filterStatuses.length > 0 || !!filterDateFrom || !!filterDateTo || excludeEverCompleted;
   // Narrower than needsFullList (excludes the Archived/Unassigned toggles,
   // which have their own count already shown) — true only when a
   // Search/Template/Status/Date filter is actually narrowing the result,
   // which is exactly when candTotal (below) is both valid (needsFullList
   // guarantees the full list got fetched) and the number worth showing
   // instead of the global "N active" header count.
-  const hasActiveFilter = search.trim() !== "" || filterTemplateIds.length > 0 || filterStatuses.length > 0 || !!filterDateFrom || !!filterDateTo;
+  const hasActiveFilter = search.trim() !== "" || filterTemplateIds.length > 0 || filterStatuses.length > 0 || !!filterDateFrom || !!filterDateTo || excludeEverCompleted;
   const { data: candidates = [], isLoading } = useCandidates(needsFullList);
   const programIds = useMemo(() => programs.map(p => p.id), [programs]);
   const { data: counts } = useCandidateCounts(programIds);
@@ -767,9 +774,8 @@ export default function CandidatesPage() {
   // never toward any status count — which is exactly why summing every
   // status count came out lower than the program tab's own total.
   const statusFiltered = useMemo(() => {
-    if (filterStatuses.length === 0) return filtered;
+    if (filterStatuses.length === 0 && !excludeEverCompleted) return filtered;
     return filtered.filter(c => {
-      if (filterStatuses.includes(NO_TEMPLATE_STATUS) && (c.templateIds || []).length === 0) return true;
       const statuses = statusByCandidateId.get(c.id);
       // Once a Template filter is ALSO active, "Cancelled" must mean
       // cancelled on THAT template specifically — checking every assigned
@@ -778,18 +784,29 @@ export default function CandidatesPage() {
       // Interview Taken Yet", just because some OTHER template of theirs
       // happened to be cancelled.
       const relevant = filterTemplateIds.length ? statuses?.filter(s => filterTemplateIds.includes(s.templateId)) : statuses;
-      // BLOCKED_STATUS/CLOSED_STATUS aren't real interview statuses — they're
-      // the derived "hit a limit" flag computeBlocked attaches to each
-      // entry, split by blockKind ("attempt" = Closed, no_show/cancel =
-      // Blocked).
-      return relevant?.some(s =>
-        filterStatuses.includes(s.status)
-        || (filterStatuses.includes(BLOCKED_STATUS) && s.blocked && s.blockKind !== "attempt")
-        || (filterStatuses.includes(CLOSED_STATUS) && s.blocked && s.blockKind === "attempt")
-        || (filterStatuses.includes(EVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) > 0)
-      );
+      let matches = true;
+      if (filterStatuses.length > 0) {
+        // BLOCKED_STATUS/CLOSED_STATUS aren't real interview statuses —
+        // they're the derived "hit a limit" flag computeBlocked attaches
+        // to each entry, split by blockKind ("attempt" = Closed, no_show/
+        // cancel = Blocked).
+        matches = (filterStatuses.includes(NO_TEMPLATE_STATUS) && (c.templateIds || []).length === 0)
+          || !!relevant?.some(s =>
+            filterStatuses.includes(s.status)
+            || (filterStatuses.includes(BLOCKED_STATUS) && s.blocked && s.blockKind !== "attempt")
+            || (filterStatuses.includes(CLOSED_STATUS) && s.blocked && s.blockKind === "attempt")
+            || (filterStatuses.includes(EVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) > 0)
+          );
+      }
+      if (!matches) return false;
+      // AND-NOT on top of whichever statuses matched above — drops anyone
+      // who has ever completed at least one attempt (same scope as
+      // EVER_COMPLETED_STATUS), so e.g. Cancelled + No-show with this on
+      // gives a clean "never actually completed anything" outreach list.
+      if (excludeEverCompleted && relevant?.some(s => (s.attemptsUsed || 0) > 0)) return false;
+      return true;
     });
-  }, [filtered, filterStatuses, statusByCandidateId, filterTemplateIds]);
+  }, [filtered, filterStatuses, statusByCandidateId, filterTemplateIds, excludeEverCompleted]);
 
   // Same Search/Template/Date/Status filters as `filtered`/`statusFiltered`
   // above, but WITHOUT the active-Program-tab restriction — so every tab's
@@ -814,19 +831,25 @@ export default function CandidatesPage() {
     });
   }, [workingSet, search, filterTemplateIds, filterDateFrom, filterDateTo]);
   const crossProgramStatusFiltered = useMemo(() => {
-    if (filterStatuses.length === 0) return crossProgramFiltered;
+    if (filterStatuses.length === 0 && !excludeEverCompleted) return crossProgramFiltered;
     return crossProgramFiltered.filter(c => {
-      if (filterStatuses.includes(NO_TEMPLATE_STATUS) && (c.templateIds || []).length === 0) return true;
       const statuses = statusByCandidateId.get(c.id);
       const relevant = filterTemplateIds.length ? statuses?.filter(s => filterTemplateIds.includes(s.templateId)) : statuses;
-      return relevant?.some(s =>
-        filterStatuses.includes(s.status)
-        || (filterStatuses.includes(BLOCKED_STATUS) && s.blocked && s.blockKind !== "attempt")
-        || (filterStatuses.includes(CLOSED_STATUS) && s.blocked && s.blockKind === "attempt")
-        || (filterStatuses.includes(EVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) > 0)
-      );
+      let matches = true;
+      if (filterStatuses.length > 0) {
+        matches = (filterStatuses.includes(NO_TEMPLATE_STATUS) && (c.templateIds || []).length === 0)
+          || !!relevant?.some(s =>
+            filterStatuses.includes(s.status)
+            || (filterStatuses.includes(BLOCKED_STATUS) && s.blocked && s.blockKind !== "attempt")
+            || (filterStatuses.includes(CLOSED_STATUS) && s.blocked && s.blockKind === "attempt")
+            || (filterStatuses.includes(EVER_COMPLETED_STATUS) && (s.attemptsUsed || 0) > 0)
+          );
+      }
+      if (!matches) return false;
+      if (excludeEverCompleted && relevant?.some(s => (s.attemptsUsed || 0) > 0)) return false;
+      return true;
     });
-  }, [crossProgramFiltered, filterStatuses, statusByCandidateId, filterTemplateIds]);
+  }, [crossProgramFiltered, filterStatuses, statusByCandidateId, filterTemplateIds, excludeEverCompleted]);
   // Each multi-program candidate counted once per program they're actually
   // in (same reasoning as tabCounts itself), plus a zero-program bucket for
   // Unassigned — mirrors tabCounts' shape so the two are interchangeable
@@ -1284,6 +1307,17 @@ export default function CandidatesPage() {
             searchPlaceholder="Search statuses…"
           />
         </div>
+        {/* AND-NOT on top of the Status selection above — e.g. Cancelled +
+           No-show normally includes anyone cancelled/no-show on ANY
+           relevant template even if they already completed a different
+           one; this drops anyone with at least one completed attempt
+           instead, for a clean "still actually needs outreach" list. */}
+        <label className="flex items-center gap-1.5 text-sm text-gray-600 flex-shrink-0 cursor-pointer select-none whitespace-nowrap">
+          <input type="checkbox" checked={excludeEverCompleted}
+            onChange={e => { setExcludeEverCompleted(e.target.checked); setCandPage(1); }}
+            className="rounded border-gray-300 text-brand-600 focus:ring-brand-500" />
+          Exclude already completed
+        </label>
         {/* Date Added — candidate.createdAt, i.e. when the record itself
            was added/imported, not any interview date. Lets an admin pull
            up just the batch from one CSV upload and check its statuses. */}
@@ -1296,8 +1330,8 @@ export default function CandidatesPage() {
             placeholder="to"
             className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 bg-white" />
         </div>
-        {(filterTemplateIds.length > 0 || filterStatuses.length > 0 || filterDateFrom || filterDateTo) && (
-          <button onClick={() => { setFilterTemplateIds([]); setFilterStatuses([]); setFilterDateFrom(""); setFilterDateTo(""); setCandPage(1); }}
+        {(filterTemplateIds.length > 0 || filterStatuses.length > 0 || filterDateFrom || filterDateTo || excludeEverCompleted) && (
+          <button onClick={() => { setFilterTemplateIds([]); setFilterStatuses([]); setFilterDateFrom(""); setFilterDateTo(""); setExcludeEverCompleted(false); setCandPage(1); }}
             className="text-sm text-gray-500 hover:text-gray-800 px-2 transition-colors">
             Clear
           </button>
