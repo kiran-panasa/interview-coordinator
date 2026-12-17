@@ -1330,7 +1330,7 @@ export default function CandidatesPage() {
         <select value={completionFilter}
           onChange={e => { setCompletionFilter(e.target.value); setCandPage(1); }}
           className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white flex-shrink-0">
-          <option value="any">Completed elsewhere: Any</option>
+          <option value="any">Completion Status: Any</option>
           <option value="exclude">Exclude already completed</option>
           <option value="only">Only already completed</option>
         </select>
