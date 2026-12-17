@@ -272,13 +272,17 @@ export default function CandidatesPage() {
   const [filterStatuses,    setFilterStatuses]    = useState([]);
   const [filterDateFrom,    setFilterDateFrom]    = useState("");
   const [filterDateTo,      setFilterDateTo]      = useState("");
-  // AND-NOT on top of the Status selection above — e.g. Cancelled +
+  // AND-condition on top of the Status selection above — e.g. Cancelled +
   // No-show normally includes anyone cancelled/no-show on ANY of their
-  // relevant templates, even if they already completed a different one.
-  // Flipping this on drops anyone with attemptsUsed > 0 (same scope as
-  // EVER_COMPLETED_STATUS) from the result, for a clean "actually needs
-  // outreach" list instead of double-counting someone already done.
-  const [excludeEverCompleted, setExcludeEverCompleted] = useState(false);
+  // relevant templates, even if they already completed a different one
+  // (or that same one, earlier). "exclude" drops anyone who has EVER
+  // completed any attempt on ANY of their assigned templates (the
+  // candidate's whole history, not just the ones matching the active
+  // Template filter) — a clean "actually still needs outreach" list.
+  // "only" is the complement — people who ARE cancelled/no-show right
+  // now but HAVE completed something before (a drop-off-after-success
+  // list, useful on its own).
+  const [completionFilter, setCompletionFilter] = useState("any");
   const templatesById = useMemo(() => new Map(templates.map(t => [t.id, t])), [templates]);
   // Latest-attempt status per candidate, keyed by candidate id — a Map of
   // candidateId -> the array getCandidateTemplateStatuses returns. Two
@@ -299,14 +303,14 @@ export default function CandidatesPage() {
   // only those trigger the real full-collection fetch — see useCandidates's
   // `enabled` param.
   const needsFullList = showArchived || activeProgram === "unassigned" || search.trim() !== "" || showCSV
-    || filterTemplateIds.length > 0 || filterStatuses.length > 0 || !!filterDateFrom || !!filterDateTo || excludeEverCompleted;
+    || filterTemplateIds.length > 0 || filterStatuses.length > 0 || !!filterDateFrom || !!filterDateTo || completionFilter !== "any";
   // Narrower than needsFullList (excludes the Archived/Unassigned toggles,
   // which have their own count already shown) — true only when a
   // Search/Template/Status/Date filter is actually narrowing the result,
   // which is exactly when candTotal (below) is both valid (needsFullList
   // guarantees the full list got fetched) and the number worth showing
   // instead of the global "N active" header count.
-  const hasActiveFilter = search.trim() !== "" || filterTemplateIds.length > 0 || filterStatuses.length > 0 || !!filterDateFrom || !!filterDateTo || excludeEverCompleted;
+  const hasActiveFilter = search.trim() !== "" || filterTemplateIds.length > 0 || filterStatuses.length > 0 || !!filterDateFrom || !!filterDateTo || completionFilter !== "any";
   const { data: candidates = [], isLoading } = useCandidates(needsFullList);
   const programIds = useMemo(() => programs.map(p => p.id), [programs]);
   const { data: counts } = useCandidateCounts(programIds);
@@ -774,7 +778,7 @@ export default function CandidatesPage() {
   // never toward any status count — which is exactly why summing every
   // status count came out lower than the program tab's own total.
   const statusFiltered = useMemo(() => {
-    if (filterStatuses.length === 0 && !excludeEverCompleted) return filtered;
+    if (filterStatuses.length === 0 && completionFilter === "any") return filtered;
     return filtered.filter(c => {
       const statuses = statusByCandidateId.get(c.id);
       // Once a Template filter is ALSO active, "Cancelled" must mean
@@ -799,14 +803,19 @@ export default function CandidatesPage() {
           );
       }
       if (!matches) return false;
-      // AND-NOT on top of whichever statuses matched above — drops anyone
-      // who has ever completed at least one attempt (same scope as
-      // EVER_COMPLETED_STATUS), so e.g. Cancelled + No-show with this on
-      // gives a clean "never actually completed anything" outreach list.
-      if (excludeEverCompleted && relevant?.some(s => (s.attemptsUsed || 0) > 0)) return false;
+      // AND-condition on top of whichever statuses matched above. Uses the
+      // FULL unscoped `statuses` (every assigned template, not just
+      // `relevant`) — "has this candidate EVER completed anything, any
+      // template, any attempt" is meant as a whole-history signal, not
+      // limited to whatever Template filter happens to also be active.
+      if (completionFilter !== "any") {
+        const everCompleted = statuses?.some(s => (s.attemptsUsed || 0) > 0);
+        if (completionFilter === "exclude" && everCompleted) return false;
+        if (completionFilter === "only" && !everCompleted) return false;
+      }
       return true;
     });
-  }, [filtered, filterStatuses, statusByCandidateId, filterTemplateIds, excludeEverCompleted]);
+  }, [filtered, filterStatuses, statusByCandidateId, filterTemplateIds, completionFilter]);
 
   // Same Search/Template/Date/Status filters as `filtered`/`statusFiltered`
   // above, but WITHOUT the active-Program-tab restriction — so every tab's
@@ -831,7 +840,7 @@ export default function CandidatesPage() {
     });
   }, [workingSet, search, filterTemplateIds, filterDateFrom, filterDateTo]);
   const crossProgramStatusFiltered = useMemo(() => {
-    if (filterStatuses.length === 0 && !excludeEverCompleted) return crossProgramFiltered;
+    if (filterStatuses.length === 0 && completionFilter === "any") return crossProgramFiltered;
     return crossProgramFiltered.filter(c => {
       const statuses = statusByCandidateId.get(c.id);
       const relevant = filterTemplateIds.length ? statuses?.filter(s => filterTemplateIds.includes(s.templateId)) : statuses;
@@ -846,10 +855,14 @@ export default function CandidatesPage() {
           );
       }
       if (!matches) return false;
-      if (excludeEverCompleted && relevant?.some(s => (s.attemptsUsed || 0) > 0)) return false;
+      if (completionFilter !== "any") {
+        const everCompleted = statuses?.some(s => (s.attemptsUsed || 0) > 0);
+        if (completionFilter === "exclude" && everCompleted) return false;
+        if (completionFilter === "only" && !everCompleted) return false;
+      }
       return true;
     });
-  }, [crossProgramFiltered, filterStatuses, statusByCandidateId, filterTemplateIds, excludeEverCompleted]);
+  }, [crossProgramFiltered, filterStatuses, statusByCandidateId, filterTemplateIds, completionFilter]);
   // Each multi-program candidate counted once per program they're actually
   // in (same reasoning as tabCounts itself), plus a zero-program bucket for
   // Unassigned — mirrors tabCounts' shape so the two are interchangeable
@@ -1307,17 +1320,20 @@ export default function CandidatesPage() {
             searchPlaceholder="Search statuses…"
           />
         </div>
-        {/* AND-NOT on top of the Status selection above — e.g. Cancelled +
-           No-show normally includes anyone cancelled/no-show on ANY
-           relevant template even if they already completed a different
-           one; this drops anyone with at least one completed attempt
-           instead, for a clean "still actually needs outreach" list. */}
-        <label className="flex items-center gap-1.5 text-sm text-gray-600 flex-shrink-0 cursor-pointer select-none whitespace-nowrap">
-          <input type="checkbox" checked={excludeEverCompleted}
-            onChange={e => { setExcludeEverCompleted(e.target.checked); setCandPage(1); }}
-            className="rounded border-gray-300 text-brand-600 focus:ring-brand-500" />
-          Exclude already completed
-        </label>
+        {/* AND-condition on top of the Status selection above — e.g.
+           Cancelled + No-show normally includes anyone cancelled/no-show
+           on ANY relevant template, even if they completed a different
+           one (whole history, not just the active Template filter).
+           "Exclude" drops those people for a clean "still actually needs
+           outreach" list; "Only" is the complement — a drop-off-after-
+           success list. */}
+        <select value={completionFilter}
+          onChange={e => { setCompletionFilter(e.target.value); setCandPage(1); }}
+          className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white flex-shrink-0">
+          <option value="any">Completed elsewhere: Any</option>
+          <option value="exclude">Exclude already completed</option>
+          <option value="only">Only already completed</option>
+        </select>
         {/* Date Added — candidate.createdAt, i.e. when the record itself
            was added/imported, not any interview date. Lets an admin pull
            up just the batch from one CSV upload and check its statuses. */}
@@ -1330,8 +1346,8 @@ export default function CandidatesPage() {
             placeholder="to"
             className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 bg-white" />
         </div>
-        {(filterTemplateIds.length > 0 || filterStatuses.length > 0 || filterDateFrom || filterDateTo || excludeEverCompleted) && (
-          <button onClick={() => { setFilterTemplateIds([]); setFilterStatuses([]); setFilterDateFrom(""); setFilterDateTo(""); setExcludeEverCompleted(false); setCandPage(1); }}
+        {(filterTemplateIds.length > 0 || filterStatuses.length > 0 || filterDateFrom || filterDateTo || completionFilter !== "any") && (
+          <button onClick={() => { setFilterTemplateIds([]); setFilterStatuses([]); setFilterDateFrom(""); setFilterDateTo(""); setCompletionFilter("any"); setCandPage(1); }}
             className="text-sm text-gray-500 hover:text-gray-800 px-2 transition-colors">
             Clear
           </button>
