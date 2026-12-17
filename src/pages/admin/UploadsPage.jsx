@@ -118,9 +118,13 @@ export default function UploadsTab() {
   // picking a Program tab (e.g. Edge 2.0) should only ever offer THAT
   // program's templates, not NIAT/Academy ones that could never match
   // anyone on this tab anyway. "All"/"Unassigned" keep seeing everything.
+  // Archived templates are excluded too — this is a "narrow the list by
+  // one of these" filter, not the Templates management page, so a retired
+  // template is just clutter here.
   const templateOptionsForTab = useMemo(() => {
-    if (activeProgram === "all" || activeProgram === "unassigned") return templates;
-    return templates.filter(t => t.program === activeProgram);
+    const active = templates.filter(t => t.status !== "archived");
+    if (activeProgram === "all" || activeProgram === "unassigned") return active;
+    return active.filter(t => t.program === activeProgram);
   }, [templates, activeProgram]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

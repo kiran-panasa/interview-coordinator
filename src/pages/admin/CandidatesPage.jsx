@@ -726,10 +726,15 @@ export default function CandidatesPage() {
   // still showed NIAT/Edge-only templates mixed in, confusing since most
   // of them could never match anyone on this tab. Scoped to the active
   // Program's own templates now; "All"/"Unassigned" keep seeing everything,
-  // since neither of those narrows by a single program.
+  // since neither of those narrows by a single program. Archived templates
+  // are excluded too (status field is student-facing-only everywhere else
+  // in the app — see Template.status in types.ts — but this filter is
+  // specifically for picking something to narrow the list by, where a
+  // retired template just clutters the option list).
   const templateOptionsForTab = useMemo(() => {
-    if (activeProgram === "all" || activeProgram === "unassigned") return templates;
-    return templates.filter(t => t.program === activeProgram);
+    const active = templates.filter(t => t.status !== "archived");
+    if (activeProgram === "all" || activeProgram === "unassigned") return active;
+    return active.filter(t => t.program === activeProgram);
   }, [templates, activeProgram]);
 
   // A search query bypasses the active Program tab — otherwise a candidate
