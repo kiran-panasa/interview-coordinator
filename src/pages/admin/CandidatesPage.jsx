@@ -1798,21 +1798,6 @@ export default function CandidatesPage() {
                 Download CSV
               </Button>
             </div>
-            {templates.length > 0 && (
-              <div className="mt-3 pt-3 border-t border-gray-200">
-                {/* Live, not baked into a downloaded file — always reflects
-                   whatever templates exist right now, so there's nothing to
-                   re-download just because a template got added/renamed. */}
-                <p className="text-[11px] font-semibold text-gray-500 mb-1.5">Available template names (exact spelling, for the templates column):</p>
-                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                  {templates.map(t => (
-                    <span key={t.id} className="text-[11px] font-mono bg-white text-gray-600 border border-gray-200 px-2 py-0.5 rounded-full">
-                      {t.name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
           {isLoading ? (
