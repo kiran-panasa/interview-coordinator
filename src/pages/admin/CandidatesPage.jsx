@@ -1266,7 +1266,7 @@ export default function CandidatesPage() {
         </motion.div>
       )}
 
-      <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={2} className="flex items-center gap-3 mb-5 flex-nowrap overflow-x-auto scrollbar-thin pb-1">
+      <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={2} className="flex items-center gap-3 mb-5 flex-wrap">
         <div className="relative w-full max-w-sm flex-shrink-0">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input type="text" placeholder="Search by name, UID, or email…" value={search}
