@@ -130,6 +130,14 @@ export default function UploadsTab() {
   const [error, setError] = useState("");
   const [groups, setGroups] = useState([]);
   const [expanded, setExpanded] = useState(null); // one date/month key at a time
+  // The Candidates list itself is a separate, explicit reveal (a "View
+  // Students" button) inside an expanded group — not shown the instant
+  // you expand a month, since By Template alone is often all that's
+  // needed and a long candidate list just pushes it off-screen. Always
+  // reset to hidden whenever a DIFFERENT group gets expanded (toggleExpand
+  // below), so switching months never carries the previous month's list
+  // open into the new one.
+  const [studentsVisibleFor, setStudentsVisibleFor] = useState(null);
   const [statusByDate, setStatusByDate] = useState({}); // key -> Map(candidateId -> statuses[])
   const [statusLoadingDate, setStatusLoadingDate] = useState(null);
 
@@ -164,8 +172,9 @@ export default function UploadsTab() {
   // just that date's own assigned templates, never one Firestore read per
   // candidate.
   const toggleExpand = async (dateKey, candidates) => {
-    if (expanded === dateKey) { setExpanded(null); return; }
+    if (expanded === dateKey) { setExpanded(null); setStudentsVisibleFor(null); return; }
     setExpanded(dateKey);
+    setStudentsVisibleFor(null);
     if (statusByDate[dateKey]) return;
     setStatusLoadingDate(dateKey);
     try {
@@ -416,7 +425,16 @@ export default function UploadsTab() {
                           </div>
                         );
                       })()}
-                      <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-2">Candidates</p>
+                      <div className="flex items-center justify-between mb-2">
+                        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">
+                          Candidates ({candidates.length})
+                        </p>
+                        <button onClick={() => setStudentsVisibleFor(v => v === date ? null : date)}
+                          className="text-xs font-semibold text-brand-600 hover:text-brand-700 transition-colors">
+                          {studentsVisibleFor === date ? "Hide Students" : "View Students"}
+                        </button>
+                      </div>
+                      {studentsVisibleFor === date && (
                       <div className="space-y-2 max-h-96 overflow-y-auto">
                         {candidates.map(c => {
                           const allStatuses = statusByDate[date]?.get(c.id) || [];
@@ -456,6 +474,7 @@ export default function UploadsTab() {
                           );
                         })}
                       </div>
+                      )}
                       </>
                     )}
                   </div>
