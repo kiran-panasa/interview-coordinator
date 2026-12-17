@@ -393,7 +393,11 @@ export default function UploadsTab() {
                                        was already Completed. This surfaces that instead of
                                        leaving it to a candidate's full History. */}
                                     {s.attemptsUsed > 0 && s.status !== "completed" && (
-                                      <span className="opacity-70">· {s.attemptsUsed} completed</span>
+                                      // Plain gray instead of opacity-70 on the
+                                      // inherited status color — faded orange/
+                                      // red text on an already-light orange/red
+                                      // pill background was unreadable.
+                                      <span className="font-normal text-gray-500">· {s.attemptsUsed} completed</span>
                                     )}
                                     {s.blocked && <span className="text-rose-600">· Blocked</span>}
                                   </span>
