@@ -258,9 +258,23 @@ export default function InterviewersPage() {
 
   const handleBulkRequireProfileForm = async () => {
     try {
-      await Promise.all([...selectedIds].map(id => updateUser(id, { profileFormRequired: true })));
-      refreshAfterMutation();
-      setToast({ message: `Mandatory profile form required for ${selectedIds.size} interviewer${selectedIds.size !== 1 ? "s" : ""}.` });
+      // Someone whose form is already complete gets skipped entirely —
+      // setting profileFormRequired on them is a no-op (the interviewer-
+      // facing popup only shows when the flag is true AND the form is
+      // still incomplete, see InterviewerLayout.jsx's needsProfileForm),
+      // but silently including them in the bulk action anyway made the
+      // "required for N" toast misleading about who actually needed it.
+      const selected = [...selectedIds].map(id => filtered.find(u => u.id === id)).filter(Boolean);
+      const toRequire = selected.filter(u => !isProfileFormComplete(u));
+      const alreadyComplete = selected.length - toRequire.length;
+      if (toRequire.length > 0) {
+        await Promise.all(toRequire.map(u => updateUser(u.id, { profileFormRequired: true })));
+        refreshAfterMutation();
+      }
+      const base = toRequire.length > 0
+        ? `Mandatory profile form required for ${toRequire.length} interviewer${toRequire.length !== 1 ? "s" : ""}.`
+        : "Everyone selected already has a complete profile form.";
+      setToast({ message: alreadyComplete > 0 ? `${base} ${alreadyComplete} already complete, skipped.` : base });
       setSelectedIds(new Set());
     } catch (e) {
       setToast({ message: e.message, type: "error" });
