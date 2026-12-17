@@ -258,23 +258,24 @@ export default function InterviewersPage() {
 
   const handleBulkRequireProfileForm = async () => {
     try {
-      // Someone whose form is already complete gets skipped entirely —
-      // setting profileFormRequired on them is a no-op (the interviewer-
-      // facing popup only shows when the flag is true AND the form is
-      // still incomplete, see InterviewerLayout.jsx's needsProfileForm),
-      // but silently including them in the bulk action anyway made the
-      // "required for N" toast misleading about who actually needed it.
+      // Anyone with profileFormRequired already true gets skipped — whether
+      // their form is Complete (setting the flag again is a pure no-op,
+      // see InterviewerLayout.jsx's needsProfileForm) or still Pending
+      // (they're already going to be forced to fill it in next time they
+      // open the app; re-setting the same flag changes nothing for them
+      // either). Only people who weren't required before actually need
+      // this write.
       const selected = [...selectedIds].map(id => filtered.find(u => u.id === id)).filter(Boolean);
-      const toRequire = selected.filter(u => !isProfileFormComplete(u));
-      const alreadyComplete = selected.length - toRequire.length;
+      const toRequire = selected.filter(u => !u.profileFormRequired);
+      const alreadyRequired = selected.length - toRequire.length;
       if (toRequire.length > 0) {
         await Promise.all(toRequire.map(u => updateUser(u.id, { profileFormRequired: true })));
         refreshAfterMutation();
       }
       const base = toRequire.length > 0
         ? `Mandatory profile form required for ${toRequire.length} interviewer${toRequire.length !== 1 ? "s" : ""}.`
-        : "Everyone selected already has a complete profile form.";
-      setToast({ message: alreadyComplete > 0 ? `${base} ${alreadyComplete} already complete, skipped.` : base });
+        : "Everyone selected already has the form required.";
+      setToast({ message: alreadyRequired > 0 ? `${base} ${alreadyRequired} already required, skipped.` : base });
       setSelectedIds(new Set());
     } catch (e) {
       setToast({ message: e.message, type: "error" });
