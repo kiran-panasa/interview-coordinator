@@ -183,8 +183,10 @@ export default function NudgeAnalyticsTab({
 
   return (
     <div className="space-y-6">
-      {/* Filters */}
-      <div className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft px-5 py-4">
+      {/* Filters — sticky, docked right below NudgePage's own sticky
+         title+tabs header via --nudge-header-h (set there). */}
+      <div className="sticky z-10 bg-white rounded-[1.75rem] border border-gray-100 shadow-soft px-5 py-4"
+        style={{ top: "var(--nudge-header-h, 3.5rem)" }}>
         <div className="flex gap-3 flex-wrap items-end">
           <div className="flex items-center gap-1.5">
             <div>

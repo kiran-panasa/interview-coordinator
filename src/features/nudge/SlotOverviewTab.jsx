@@ -126,8 +126,10 @@ export default function SlotOverviewTab({ programs, templates, skills = [], acti
 
   return (
     <div className="space-y-6">
-      {/* Filters + summary */}
-      <div className="bg-white rounded-xl border border-gray-200 px-6 py-5">
+      {/* Filters + summary — sticky, docked right below NudgePage's own
+         sticky title+tabs header via --nudge-header-h (set there). */}
+      <div className="sticky z-10 bg-white rounded-xl border border-gray-200 px-6 py-5"
+        style={{ top: "var(--nudge-header-h, 3.5rem)" }}>
         <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Slot Overview</p>
         <div className="relative mb-4 max-w-sm">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />

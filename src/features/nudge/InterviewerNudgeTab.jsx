@@ -290,10 +290,12 @@ export default function InterviewerNudgeTab({
 
   return (
     <div className="space-y-8">
-      {/* Config */}
+      {/* Config — sticky, docked right below NudgePage's own sticky
+         title+tabs header via --nudge-header-h (set there). */}
       <motion.div
         initial="hidden" animate="visible" custom={0} variants={fadeUp}
-        className="bg-white rounded-[1.75rem] border border-gray-100 shadow-soft px-6 py-5"
+        className="sticky z-10 bg-white rounded-[1.75rem] border border-gray-100 shadow-soft px-6 py-5"
+        style={{ top: "var(--nudge-header-h, 3.5rem)" }}
       >
         <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4 flex items-center gap-1.5">
           <Megaphone className="w-3.5 h-3.5 text-gray-400" /> Slot Request Campaign

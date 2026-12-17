@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Users, UserPlus, CalendarClock, LayoutGrid, BarChart3 } from "lucide-react";
 import { useAuth } from "../../AuthContext";
@@ -78,12 +78,30 @@ export default function NudgePage() {
 
   const badgeFor = (id) => id === "interviewers" ? unreadResponses : id === "candidates" ? pendingBookings : id === "pending" ? pendingNudgeCount : 0;
 
+  // Each tab's own campaign/filter card docks itself right below this
+  // header as ITS OWN sticky element (see the --nudge-header-h custom
+  // property below) — rather than hardcoding a pixel offset that would
+  // silently drift out of sync whenever this title+tabs block's own
+  // height changes (e.g. the tab pills wrapping onto two lines on a
+  // narrow screen).
+  const rootRef = useRef(null);
+  const headerRef = useRef(null);
+  useLayoutEffect(() => {
+    const headerEl = headerRef.current, rootEl = rootRef.current;
+    if (!headerEl || !rootEl) return;
+    const setVar = () => rootEl.style.setProperty("--nudge-header-h", `${headerEl.offsetHeight}px`);
+    setVar();
+    const ro = new ResizeObserver(setVar);
+    ro.observe(headerEl);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <div className="p-4 sm:p-6 md:p-8">
+    <div ref={rootRef} className="p-4 sm:p-6 md:p-8">
       {/* Sticky title + tab switcher — stays reachable while scrolling
          whichever tab's own content below. top-14 clears AdminLayout's
          fixed mobile top bar, md:top-0 on desktop. */}
-      <div className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
+      <div ref={headerRef} className="sticky top-14 md:top-0 z-20 bg-gray-50 pb-1">
       <motion.div
         initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
         className="mb-6"
@@ -135,7 +153,13 @@ export default function NudgePage() {
       <AnimatePresence mode="wait">
         <motion.div
           key={activeTab}
-          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
+          // No y-translate here (opacity only) — each tab now has its own
+          // sticky Config card inside it, and a `transform` on this
+          // wrapper (even the identity transform framer-motion leaves
+          // behind at rest) can make position:sticky descendants stick
+          // relative to this wrapper instead of the real scroll
+          // container, in some browsers.
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
         >
           {activeTab === "interviewers" && (
