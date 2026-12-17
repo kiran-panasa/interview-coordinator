@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
 import { ChevronDown, ChevronRight, Loader2, CalendarDays } from "lucide-react";
 import { getCandidates, getInterviewsForTemplates } from "../../api/firestore";
@@ -114,6 +114,14 @@ export default function UploadsTab() {
   // render below, so e.g. a template with hundreds of candidates doesn't
   // drown out the one you actually came here to check.
   const [filterTemplateIds, setFilterTemplateIds] = useState([]);
+  // Same scoping as the main Candidates page's own Template filter —
+  // picking a Program tab (e.g. Edge 2.0) should only ever offer THAT
+  // program's templates, not NIAT/Academy ones that could never match
+  // anyone on this tab anyway. "All"/"Unassigned" keep seeing everything.
+  const templateOptionsForTab = useMemo(() => {
+    if (activeProgram === "all" || activeProgram === "unassigned") return templates;
+    return templates.filter(t => t.program === activeProgram);
+  }, [templates, activeProgram]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [groups, setGroups] = useState([]);
@@ -287,7 +295,7 @@ export default function UploadsTab() {
            template in the same table). */}
         <div className="w-56 flex-shrink-0">
           <SkillsSelect
-            skills={templates.map(t => ({ id: t.id, name: t.name }))}
+            skills={templateOptionsForTab.map(t => ({ id: t.id, name: t.name }))}
             value={filterTemplateIds}
             onChange={setFilterTemplateIds}
             placeholder="All Templates"
