@@ -7,6 +7,7 @@ import { candidateHasProgram, getCandidateProgramIds } from "../../utils/candida
 import { computeLatestStatusByPair, statusesFromBulkPairMap } from "../../utils/candidateTemplateStatus";
 import { STYLES as STATUS_STYLES, LABELS as STATUS_LABELS } from "../../components/Badge";
 import { formatDate } from "../../utils/dates";
+import SkillsSelect from "../../components/SkillsSelect";
 
 const fadeUp = {
   hidden:  { opacity: 0, y: 12 },
@@ -107,6 +108,12 @@ export default function UploadsTab() {
 
   const [activeProgram, setActiveProgram] = useState("all");
   const [granularity, setGranularity] = useState("month"); // "day" | "month"
+  // Which templates to show — when set, narrows which candidates get
+  // grouped in at all (only those assigned to at least one selected
+  // template) AND which of THEIR OWN template rows/badges actually
+  // render below, so e.g. a template with hundreds of candidates doesn't
+  // drown out the one you actually came here to check.
+  const [filterTemplateIds, setFilterTemplateIds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [groups, setGroups] = useState([]);
@@ -131,13 +138,13 @@ export default function UploadsTab() {
           if (activeProgram === "unassigned") return getCandidateProgramIds(c).length === 0;
           if (activeProgram !== "all") return candidateHasProgram(c, activeProgram);
           return true;
-        });
+        }).filter(c => filterTemplateIds.length === 0 || (c.templateIds || []).some(tid => filterTemplateIds.includes(tid)));
         setGroups(granularity === "month" ? groupByUploadMonth(scoped) : groupByUploadDate(scoped));
       })
       .catch(e => { if (!cancelled) setError(e.message || "Couldn't load upload history."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [activeProgram, granularity]);
+  }, [activeProgram, granularity, filterTemplateIds]);
 
   // Fetched lazily, once per date, the moment it's actually expanded — a
   // bulk sweep (computeLatestStatusByPair/statusesFromBulkPairMap, same
@@ -173,7 +180,10 @@ export default function UploadsTab() {
     if (!m) return null;
     const counts = {};
     m.forEach(statuses => {
-      statuses.forEach(s => { counts[s.status] = (counts[s.status] || 0) + 1; });
+      statuses.forEach(s => {
+        if (filterTemplateIds.length && !filterTemplateIds.includes(s.templateId)) return;
+        counts[s.status] = (counts[s.status] || 0) + 1;
+      });
     });
     // Fixed order first (Cancelled/No Show always shown, even as 0, so a
     // clean day and a bad day read on the same scale), then anything else
@@ -211,6 +221,7 @@ export default function UploadsTab() {
     const extraStatuses = new Set();
     m.forEach(statuses => {
       statuses.forEach(s => {
+        if (filterTemplateIds.length && !filterTemplateIds.includes(s.templateId)) return;
         if (!byTemplate.has(s.templateId)) byTemplate.set(s.templateId, { templateName: s.templateName, counts: {} });
         const entry = byTemplate.get(s.templateId);
         entry.counts[s.status] = (entry.counts[s.status] || 0) + 1;
@@ -257,15 +268,38 @@ export default function UploadsTab() {
         </motion.div>
       )}
 
-      <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={1.5} className="flex items-center gap-1 mb-5 bg-gray-100 rounded-full p-1 w-fit">
-        {[{ id: "day", label: "Day wise" }, { id: "month", label: "Month wise" }].map(opt => (
-          <button key={opt.id} onClick={() => setGranularity(opt.id)}
-            className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-colors ${
-              granularity === opt.id ? "bg-white text-brand-600 shadow-sm" : "text-gray-500 hover:text-gray-700"
-            }`}>
-            {opt.label}
+      <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={1.5} className="flex items-center gap-3 mb-5 flex-wrap">
+        <div className="flex items-center gap-1 bg-gray-100 rounded-full p-1 w-fit flex-shrink-0">
+          {[{ id: "day", label: "Day wise" }, { id: "month", label: "Month wise" }].map(opt => (
+            <button key={opt.id} onClick={() => setGranularity(opt.id)}
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-colors ${
+                granularity === opt.id ? "bg-white text-brand-600 shadow-sm" : "text-gray-500 hover:text-gray-700"
+              }`}>
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        {/* Narrows everything below — which candidates get grouped in at
+           all, the status-bar/By Template counts, and each candidate's own
+           badge list — to just the selected template(s), instead of every
+           template a busy program has drowning out the one you came to
+           check (e.g. Frontend Development's 762 burying a 6-candidate
+           template in the same table). */}
+        <div className="w-56 flex-shrink-0">
+          <SkillsSelect
+            skills={templates.map(t => ({ id: t.id, name: t.name }))}
+            value={filterTemplateIds}
+            onChange={setFilterTemplateIds}
+            placeholder="All Templates"
+            searchPlaceholder="Search templates…"
+          />
+        </div>
+        {filterTemplateIds.length > 0 && (
+          <button onClick={() => setFilterTemplateIds([])}
+            className="text-sm text-gray-500 hover:text-gray-800 px-2 transition-colors flex-shrink-0">
+            Clear
           </button>
-        ))}
+        )}
       </motion.div>
       </div>
       {/* ── end sticky header ── */}
@@ -373,7 +407,10 @@ export default function UploadsTab() {
                       <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-2">Candidates</p>
                       <div className="space-y-2 max-h-96 overflow-y-auto">
                         {candidates.map(c => {
-                          const statuses = statusByDate[date]?.get(c.id) || [];
+                          const allStatuses = statusByDate[date]?.get(c.id) || [];
+                          const statuses = filterTemplateIds.length
+                            ? allStatuses.filter(s => filterTemplateIds.includes(s.templateId))
+                            : allStatuses;
                           return (
                             <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-white rounded-xl px-3 py-2 border border-gray-100">
                               <div className="min-w-[160px]">
