@@ -107,7 +107,7 @@ function AdminGuard({ children }) {
   if (authLoading) return <AuthGate />;
   if (!currentUser) return <Navigate to="/login" replace />;
   if (!userProfile || userProfile.status !== "active") return <Navigate to="/pending" replace />;
-  if (!ADMIN_ROLES.includes(userProfile.role)) return <Navigate to="/interviewer/dashboard" replace />;
+  if (!ADMIN_ROLES.includes(userProfile.role)) return <Navigate to="/" replace />;
   return children;
 }
 
@@ -116,7 +116,11 @@ function InterviewerGuard({ children }) {
   if (authLoading) return <AuthGate />;
   if (!currentUser) return <Navigate to="/login" replace />;
   if (!userProfile || userProfile.status !== "active") return <Navigate to="/pending" replace />;
-  if (userProfile.role !== "interviewer") return <Navigate to="/admin/templates" replace />;
+  // Bounce to "/" (RootRedirect) rather than guessing a destination here —
+  // a hardcoded fallback like "/admin/templates" is only right for
+  // content_team and silently wrong for every other role (including a
+  // broken/missing role, which still needs to land somewhere sane).
+  if (userProfile.role !== "interviewer") return <Navigate to="/" replace />;
   return children;
 }
 
