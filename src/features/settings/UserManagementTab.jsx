@@ -170,10 +170,17 @@ export default function UserManagementTab({
                           roleBadge(u.role)
                         ) : (
                           <select
-                            value={u.role || "interviewer"}
+                            value={u.role || ""}
                             disabled={saving[u.id]}
                             onChange={e => changeRole(u, e.target.value)}
-                            className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-brand-400 bg-white text-gray-700 disabled:opacity-60 cursor-pointer">
+                            className={`text-xs border rounded-lg px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-brand-400 bg-white disabled:opacity-60 cursor-pointer ${
+                              u.role ? "border-gray-200 text-gray-700" : "border-red-300 text-red-600 font-semibold"
+                            }`}>
+                            {/* A falsy u.role (e.g. left null by a past "Revoke access") must show
+                               as visibly broken here, not silently default-display "Interviewer" —
+                               that masked the role actually being unset, which route guards in
+                               App.jsx check strictly and correctly deny. */}
+                            {!u.role && <option value="">No role set</option>}
                             {ALL_ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                           </select>
                         )}
